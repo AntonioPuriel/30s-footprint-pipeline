@@ -167,19 +167,20 @@ nextflow run "$REPO" \
     --outdir "$BASE/results"
 
 # ---- Short report, to download with FileZilla ----
+sorted_table() { head -n 1 "$1"; tail -n +2 "$1" | sort -k1,1 -k2,2; }
 report="$BASE/results/run_all_report.txt"
 {
     echo "30s-footprint-pipeline, job ${SLURM_JOB_ID:-local}, $(date '+%F %T')"
     echo "repository: $(cd "$REPO" && git rev-parse --short HEAD)"
     echo
     echo "== Reads kept at each step (reports/read_summary.tsv)"
-    cat "$BASE/results/reports/read_summary.tsv"
+    sorted_table "$BASE/results/reports/read_summary.tsv"
     echo
     echo "== Footprint lengths"
     cat "$BASE/results/04_footprint_qc/footprint_lengths_report.txt"
     echo
     echo "== Reads around start codons (reports/start_windows_summary.tsv)"
-    cat "$BASE/results/reports/start_windows_summary.tsv"
+    sorted_table "$BASE/results/reports/start_windows_summary.tsv"
     echo
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
