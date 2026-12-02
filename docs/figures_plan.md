@@ -25,12 +25,12 @@ Expected from the paper, to check against: 30S footprints peak at ~14 nt (12–2
 
 | ID | 30S-seq panel | What | Missing | Caveat on the figure |
 |---|---|---|---|---|
-| B1 | Fig. 1c | Share of reads in rRNA, tRNA and mRNA regions (5′UTR, Start, ORF, Stop), 30S vs 70S, by genotype | A3 (ncRNA counts) and region assignment (step 14) with the 30S-seq definitions (below) | 30S fraction only, no Free/T split |
-| B2 | Fig. 1d, e; 3d, g; 4c, f | Gene profiles, 30S over 70S, with ORF and TSS arrows: *sodB, tisB, focA, skp, alx, ucpA* | bigWig (step 13) + TSS annotation | single replicate: no min–max band |
+| B1 | Fig. 1c | Share of reads in rRNA, tRNA and mRNA regions (5′UTR, Start, ORF, Stop), 30S vs 70S, by genotype | **done** (03/12/2026): trimmed reads by ncRNA type and genome; genome reads of the start windows by region | 30S fraction only, no Free/T split; ORF = first 100 nt only (step 14 windows), no Stop |
+| B2 | Fig. 1d, e; 3d, g; 4c, f | Gene profiles, 30S over 70S, with ORF and TSS arrows: *sodB, tisB, focA, skp, alx, ucpA* | **done** (03/12/2026), WT, −250 to +100, from the per-read tables of step 14 (no rtracklayer in the local R); uRBS shaded | single replicate: no min–max band; *tisB* and *focA* have few reads; no confirmed TSS for *alx* |
 | B3 | Fig. 1f | Global footprint: 30S and 70S coverage around the start codon, first genes of operons with ≥ 15 fragments at the TIR, every gene weighted equally | step 14 + operon annotation | — |
-| B4 | Fig. 2 | **2D heatmap**: position of the 5′ end vs position of the 3′ end of each footprint, relative to the start codon, with 1D projections; one panel per fraction and genotype | plotting script: `07_start_windows/ends_2d.tsv` (step 14 written) | MNase bias at +2 (fewer ends there), also expected here |
-| B5 | Ext. Data Fig. 7 | Number of sites with 30S/70S ≥ 5 per region (FarUTR, PreStart, Start) | step 15 | — |
-| B6 | Fig. 3e, f; 4a | uRBS ranking by 30S enrichment, and positions of uRBS relative to the start codon | step 15 | enrichment = 30S/70S or 30S/Start, not normalised to RNA levels (no RNA-seq) |
+| B4 | Fig. 2 | **2D heatmap**: position of the 5′ end vs position of the 3′ end of each footprint, relative to the start codon, with 1D projections; one panel per fraction and genotype | **done** (03/12/2026): `B4_ends_2d` and `B4_projections` (separate figure: no patchwork in the local R) | MNase bias at +2 (fewer ends there), also seen here |
+| B5 | Ext. Data Fig. 7 | Number of sites with 30S/70S ≥ 5 per region (FarUTR, PreStart, Start) | **done** (03/12/2026): sites with ≥ 10 30S reads; Start = start codon of each tested gene | not normalised for depth: the mutant counts mostly reflect it |
+| B6 | Fig. 3e, f; 4a | uRBS ranking by 30S enrichment, and positions of uRBS relative to the start codon | **done** (03/12/2026): `B6_ranking_WT`, `B6_positions` | enrichment = 30S/70S, not normalised to RNA levels (no RNA-seq); the highest FarUTR ratios are rule-only uRBS that fail the FDR |
 | B7 | Fig. 4i, j | SD-like motifs (weak, mild, strong) in uRBS vs all FarUTR sequence, with hypergeometric test; distribution of motif types | step 16 (anti-SD), same motif classes as 30S-seq | — |
 | B8 | Fig. 3b, c | Ranking of mRNAs by 30S in PreStart or FarUTR, with % of AGGAG SD per group of 50 | step 14 | no Free/T-30S ratio: use 30S/70S |
 
