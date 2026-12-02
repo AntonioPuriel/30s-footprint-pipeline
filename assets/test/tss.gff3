@@ -1,0 +1,4 @@
+##gff-version 3
+chr_test	test	transcription_start_site	700	700	.	+	.	name=testAp1;Confidence=Strong
+chr_test	test	transcription_start_site	760	760	.	+	.	name=testAp2;Confidence=Weak
+chr_test	test	transcription_start_site	0	0	.	+	.	name=noposp;Confidence=Strong

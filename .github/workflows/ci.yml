@@ -30,6 +30,9 @@ jobs:
           test -f results/02_rrna/ncrna_counts.tsv
           test -f results/07_start_windows/gene_regions.tsv
           test -f results/07_start_windows/ends_2d.tsv
+          test -f results/08_urbs/gene_tss.tsv
+          test -f results/08_urbs/urbs_sites.tsv
+          test -f results/reports/urbs_summary.tsv
           test -f results/reports/start_windows_summary.tsv
       - name: Launcher script parses
         run: bash -n slurm/run_all.sh

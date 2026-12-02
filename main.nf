@@ -1,9 +1,9 @@
 #!/usr/bin/env nextflow
 /*
  * 30s-footprint-pipeline: 30S and 70S ribosome footprints in bacteria
- * Steps 7-14 of the workflow: trimming, ncRNA removal, alignment, footprint QC,
- * pileups, tracks and reads around start codons. Steps 15-20 (uRBS calling,
- * anti-SD, accessibility, motifs, prioritisation) come next.
+ * Steps 7-15 of the workflow: trimming, ncRNA removal, alignment, footprint QC,
+ * pileups, tracks, reads around start codons and upstream 30S binding sites
+ * (uRBS). Steps 16-20 (anti-SD, accessibility, motifs, prioritisation) come next.
  * Author: Antonio Puriel Hernández
  */
 
@@ -17,6 +17,7 @@ include { FOOTPRINT_LENGTHS; LENGTH_SUMMARY       } from './modules/footprint_le
 include { PILEUP                                  } from './modules/pileup'
 include { BIGWIG                                  } from './modules/bigwig'
 include { START_WINDOWS; READ_TABLE               } from './modules/start_windows'
+include { ASSIGN_TSS; CALL_URBS                   } from './modules/urbs'
 
 workflow {
 
@@ -29,6 +30,9 @@ workflow {
     }
     if (!params.adapter && !workflow.stubRun) {
         error "Please provide the 3' adapter with --adapter. Read it from the reads first: slurm/run_all.sh writes data/read_inspection.txt"
+    }
+    if (params.utr_max > params.window_upstream) {
+        error "--utr_max (${params.utr_max}) cannot be larger than --window_upstream (${params.window_upstream}): step 15 only sees the reads of the step 14 windows"
     }
     if (params.umi) {
         error "--umi: UMI extraction and deduplication (step 10) are not written yet. Without UMIs, do not deduplicate by position alone"
@@ -95,6 +99,45 @@ workflow {
     READ_TABLE.out.metrics
         .collectFile(name: 'start_windows_summary.tsv', storeDir: "${params.outdir}/reports",
                      sort: true, seed: "sample\tmetric\treads\n")
+
+    // ---- Step 15: upstream 30S binding sites (uRBS), one call per genotype ----
+    // Needs the transcription start sites (--tss_gff) and, per genotype, a 30S
+    // and a 70S library. Library size: reads aligned with MAPQ >= --min_mapq.
+    if (params.tss_gff) {
+        ASSIGN_TSS(file(params.tss_gff, checkIfExists: true), gff, START_WINDOWS.out.bed,
+                   file("${projectDir}/bin/assign_tss.awk", checkIfExists: true))
+        aligned = ALIGN.out.metrics.map { f ->
+            def fields = f.text.trim().split('\t')
+            tuple(fields[0], fields[2] as long)
+        }
+        pairs = READ_TABLE.out.reads
+            .map { meta, table -> tuple(meta.id, meta, table) }
+            .join(aligned)
+            .map { _id, meta, table, n -> tuple(meta.genotype, meta.subunit, table, n) }
+            .groupTuple()
+            .filter { genotype, subunits, _tables, _n ->
+                def ok = subunits.sort(false) == ['30S', '70S']
+                if (!ok) {
+                    log.warn "Step 15 skips genotype ${genotype}: it needs one 30S and one 70S library (has ${subunits})"
+                }
+                return ok
+            }
+            .map { genotype, subunits, tables, n ->
+                def i30 = subunits.indexOf('30S')
+                def i70 = subunits.indexOf('70S')
+                tuple(genotype, tables[i30], n[i30], tables[i70], n[i70])
+            }
+        CALL_URBS(pairs, ASSIGN_TSS.out.genes, file("${projectDir}/bin/call_urbs.awk", checkIfExists: true))
+        CALL_URBS.out.sites
+            .collectFile(name: 'urbs_sites.tsv', keepHeader: true, skip: 1, sort: true,
+                         storeDir: "${params.outdir}/08_urbs")
+        CALL_URBS.out.metrics
+            .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
+                         sort: true, seed: "genotype\tmetric\tvalue\n")
+    }
+    else {
+        log.warn "Step 15 (uRBS) skipped: give the transcription start sites with --tss_gff (RegulonDB PromoterSet.gff3)"
+    }
 
     // ---- Reads kept at each step, one line per sample and step ----
     CUTADAPT.out.metrics
