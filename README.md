@@ -174,6 +174,16 @@ Samplesheet columns: `sample,fastq,subunit,genotype` (subunit: `30S` or `70S`). 
 nextflow run . -profile test -stub-run
 ```
 
+### Figures
+
+`report/figures.R` draws the figures of `docs/figures_plan.md` from a results folder (R >= 4.1 with ggplot2, data.table and scales; ragg for PNG). It needs only the small tables, not the BAM files:
+
+```bash
+Rscript report/figures.R results            # writes results/figures/
+```
+
+Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: olive, rust and grey on light surfaces, titles in Literata and text in IBM Plex Sans (`report/fonts/`, SIL OFL 1.1, used for the PNG files; the PDF files use them only if they are installed on the system). Written so far: A1 (footprint lengths), A2 (metagene of footprint ends, WT and all samples) and A3 (initiator vs elongator tRNA).
+
 ### Outputs
 
 | Folder | Content |
