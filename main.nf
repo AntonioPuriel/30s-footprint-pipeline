@@ -49,7 +49,7 @@ workflow {
     // ---- Reference ----
     fasta = file(params.genome_fasta, checkIfExists: true)
     gff   = file(params.genome_gff, checkIfExists: true)
-    PREPARE_REFERENCE(fasta, gff)
+    PREPARE_REFERENCE(fasta, gff, file("${projectDir}/bin/contaminants.awk", checkIfExists: true))
     BUILD_CONTAMINANTS(PREPARE_REFERENCE.out.contaminants.map { fa -> tuple('contaminants', fa) })
     BUILD_GENOME(channel.value(tuple('genome', fasta)))
 
@@ -58,7 +58,11 @@ workflow {
 
     // ---- Step 8: ncRNA removal ----
     // (the indexes are value channels: one index for every sample)
-    REMOVE_RRNA(CUTADAPT.out.reads, BUILD_CONTAMINANTS.out.index)
+    REMOVE_RRNA(CUTADAPT.out.reads, BUILD_CONTAMINANTS.out.index, PREPARE_REFERENCE.out.table,
+                file("${projectDir}/bin/ncrna_counts.awk", checkIfExists: true))
+    REMOVE_RRNA.out.counts
+        .collectFile(name: 'ncrna_counts.tsv', keepHeader: true, skip: 1, sort: true,
+                     storeDir: "${params.outdir}/02_rrna")
 
     // ---- Step 9: alignment ----
     ALIGN(REMOVE_RRNA.out.reads, BUILD_GENOME.out.index)

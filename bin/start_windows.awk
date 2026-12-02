@@ -19,6 +19,9 @@ function attr(s, key,    a, i, n) {
     return ""
 }
 
+# Windows line ends (a GFF saved on Windows)
+{ sub(/$/, "") }
+
 # First file: chromosome sizes
 FNR == NR { size[$1] = $2; next }
 

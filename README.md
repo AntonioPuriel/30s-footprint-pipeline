@@ -97,7 +97,7 @@ From the NAR methods (TCP-seq adapted to *E. coli*). Cells carry the plasmid pAG
 | 7 Quality | FASTX `fastq_quality_trimmer`, Phred 20 | cutadapt `--quality-cutoff 20` |
 | 7 Adapter | `TGGAATTCTCGGGTGCCAAGGAACTC` (cutadapt 1.5) | same adapter, confirmed in the reads by `run_all.sh` before the run |
 | 7 Length | footprints of 12–75 nt | `--min_length 12` |
-| 8 ncRNA | STAR against `rna_from_genomic.fna` (rRNA, tRNA, sRNA, other ncRNA) | Bowtie2 against the GFF features `rRNA,tRNA,ncRNA,tmRNA,SRP_RNA,RNase_P_RNA` |
+| 8 ncRNA | STAR against `rna_from_genomic.fna` (rRNA, tRNA, sRNA, other ncRNA) | Bowtie2 against the GFF features `rRNA,tRNA,ncRNA,tmRNA,SRP_RNA,RNase_P_RNA`, plus `ssrA` by gene name (`--remove_genes`: RefSeq annotates the tmRNA only as a gene) |
 | 9 Alignment | STAR end-to-end, no introns, ≤ 8 % mismatches, unique reads only | Bowtie2 end-to-end `--very-sensitive`, MAPQ ≥ 10. **To check:** alignment of 12–14 nt reads, shorter than the default seed |
 | 10 Deduplication | none (no UMIs in TruSeq Small RNA) | none; `--umi` stops the run until UMI handling is written |
 | 11 Lengths | 30S: one population at ~14 nt (most mapped 30S footprints 12–20 nt). 70S: ~15, 30 and 40 nt | lengths table and per-sample mode and median |
@@ -127,7 +127,7 @@ With n = 1 this is a **hypothesis to generate candidates**, not a result.
 | Step | What | Tool | Note for these data |
 |---|---|---|---|
 | 7 | Adapter and quality trimming | cutadapt | single-end; adapter from the NAR methods, confirmed in the reads |
-| 8 | ncRNA removal | Bowtie2 | % of ncRNA reads recorded per sample |
+| 8 | ncRNA removal | Bowtie2 | % of ncRNA reads recorded per sample; reads counted per feature (tRNA-fMet vs elongator tRNAs, NAR Fig. 5A) |
 | 9 | Alignment | Bowtie2 end-to-end, reads ≥ 12 nt | check short reads align |
 | 10 | Deduplication | umi_tools | **skipped**: no UMIs |
 | 11 | Footprint QC | length distributions, 30S vs 70S | 30S ~14 nt, 70S ~15/30/40 nt |
@@ -178,9 +178,9 @@ nextflow run . -profile test -stub-run
 
 | Folder | Content |
 |---|---|
-| `00_reference/` | chromosome sizes, removed ncRNA set, `reference_report.txt` |
+| `00_reference/` | chromosome sizes, removed ncRNA set (`contaminants.bed`, `.fa`, and `contaminants.tsv` describing each feature), `reference_report.txt` |
 | `01_trimming/` | cutadapt reports |
-| `02_rrna/` | ncRNA removal reports |
+| `02_rrna/` | ncRNA removal reports (reads per type); `ncrna_counts.tsv`: reads per ncRNA feature, named by gene, with product and note (initiator vs elongator tRNA-Met); `per_sample/` |
 | `03_alignment/` | final BAM + index, alignment reports |
 | `04_footprint_qc/` | `footprint_lengths.tsv`, `footprint_lengths_report.txt` |
 | `05_pileup/` | bedGraph: 5′, 3′ and coverage, per strand |
