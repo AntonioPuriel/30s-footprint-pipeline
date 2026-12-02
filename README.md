@@ -185,7 +185,7 @@ nextflow run . -profile test -stub-run
 Rscript report/figures.R results            # writes results/figures/
 ```
 
-Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: olive, rust and grey on light surfaces, titles in Literata and text in IBM Plex Sans (`report/fonts/`, SIL OFL 1.1, used for the PNG files; the PDF files use them only if they are installed on the system). Written so far: A1 (footprint lengths), A2 (metagene of footprint ends, WT and all samples) and A3 (initiator vs elongator tRNA).
+Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: olive, rust and grey on light surfaces, titles in Literata and text in IBM Plex Sans (`report/fonts/`, SIL OFL 1.1, used for the PNG files; the PDF files use them only if they are installed on the system). Written so far: A1 (footprint lengths), A2 (metagene of footprint ends, WT and all samples), A3 (initiator vs elongator tRNA), C5 (accessibility of the WT sites, step 17) and C6 (anti-SD pairing against the cost of opening it, steps 16–17); C5 and C6 are drawn only when the results have `10_access/`.
 
 ### Outputs
 
