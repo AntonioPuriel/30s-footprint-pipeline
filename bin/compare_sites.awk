@@ -57,17 +57,22 @@ function fisher(a, b, c, d,    n, r1, c1, lo, hi, x, k, p0, p, s) {
     s = 0
     for (x = lo; x <= hi; x++) {
         p = k - lf(x) - lf(r1 - x) - lf(c1 - x) - lf(n - r1 - c1 + x)
-        if (p <= p0 + 1e-7) s += exp(p)
+        # terms below e^-700 add nothing; skipping them avoids gawk's exp() underflow
+        # warning, which would land in the metrics file (stderr)
+        if (p <= p0 + 1e-7 && p > -700) s += exp(p)
     }
     return (s > 1) ? 1 : s
 }
 
 # Two-sided sign test: k of n sites down
-function sign_test(k, n,    m, i, s) {
+function sign_test(k, n,    m, i, s, t) {
     if (n == 0) return 1
     m = (k < n - k) ? k : n - k
     s = 0
-    for (i = 0; i <= m; i++) s += exp(lf(n) - lf(i) - lf(n - i) - n * log(2))
+    for (i = 0; i <= m; i++) {
+        t = lf(n) - lf(i) - lf(n - i) - n * log(2)
+        if (t > -700) s += exp(t)
+    }
     s *= 2
     return (s > 1) ? 1 : s
 }
