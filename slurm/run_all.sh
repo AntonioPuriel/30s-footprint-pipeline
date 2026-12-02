@@ -62,9 +62,9 @@ if [ "$project" -ge "$PROJECT_MAX_GB" ]; then
 fi
 
 # ---- Environment ----
-for tool in cutadapt bowtie2 samtools bedtools bedGraphToBigWig; do
+for tool in cutadapt bowtie2 samtools bedtools bedGraphToBigWig RNAduplex; do
     if [ ! -x "$ENV/bin/$tool" ]; then
-        echo "STOP: $tool missing from $ENV. Create the environment as written in conf/pyrene.config" >&2
+        echo "STOP: $tool missing from $ENV. Create or update the environment as written in conf/pyrene.config" >&2
         exit 1
     fi
 done
@@ -215,6 +215,19 @@ report="$BASE/results/run_all_report.txt"
         echo
         echo "== Reference uRBS_fdr sites in each genotype (reports/genotype_comparison.tsv)"
         cat "$BASE/results/reports/genotype_comparison.tsv"
+        echo
+    fi
+    if [ -f "$BASE/results/09_usd/usd_summary.tsv" ]; then
+        echo "== Pairing with the anti-SD against matched background (09_usd/usd_summary.tsv)"
+        echo "   dG: kcal/mol, medians; P: P(lower than background); excess: dG minus its shuffled copies"
+        printf 'genotype\tregion\tclass\tn\tdG\tdG_bg\tP_dG\tp\texcess\texcess_bg\tP_excess\tp_excess\n'
+        awk -F'\t' 'NR > 1 { k = $1 "\t" $2 "\t" $3; if (!(k in seen)) { seen[k] = 1; order[++n] = k }; v[k, $4] = $5 }
+            END {
+                for (i = 1; i <= n; i++) { k = order[i]
+                    print k, v[k, "n"], v[k, "median_dG"], v[k, "median_dG_background"], v[k, "P_lower_dG"],
+                          v[k, "mann_whitney_p_dG"], v[k, "median_dG_excess"], v[k, "median_dG_excess_background"],
+                          v[k, "P_lower_dG_excess"], v[k, "mann_whitney_p_dG_excess"] }
+            }' OFS='\t' "$BASE/results/09_usd/usd_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
         echo
     fi
     echo "== Disk"
