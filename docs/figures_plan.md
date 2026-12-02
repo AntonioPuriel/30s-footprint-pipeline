@@ -13,7 +13,7 @@ Every figure states n = 1 per condition in its legend.
 | ID | NAR panel | What | Pipeline output | Missing | Status |
 |---|---|---|---|---|---|
 | A1 | Fig. 3C, D | Density of footprint lengths, 30S and 70S, one line per genotype | `04_footprint_qc/footprint_lengths.tsv` | plotting script only | **after the first run** |
-| A2 | Fig. 4A–D | Metagene: 5′ ends (A, B) and 3′ ends (C, D) of footprints relative to the start codon (P site on its first base), by footprint length; point size and colour = frequency; only lengths × positions with ≥ 100 reads | BAM (step 9) | step 14: start-codon windows and a per-read table (gene, offset of 5′ and 3′ ends, length) | needs step 14 |
+| A2 | Fig. 4A–D | Metagene: 5′ ends (A, B) and 3′ ends (C, D) of footprints relative to the start codon (P site on its first base), by footprint length; point size and colour = frequency; only lengths × positions with ≥ 100 reads | BAM (step 9) | plotting script: `07_start_windows/metagene_5p.tsv`, `metagene_3p.tsv` | **step 14 written** |
 | A3 | Fig. 5A | Initiator (tRNA-fMet: *metZ, metW, metV, metY*) vs elongator tRNA reads, RPM, 30S vs 70S, by genotype | step 8 alignments | step 8 throws its alignments away (`> /dev/null`) and names features by type and line only. Keep them, name each feature by its gene, count reads per feature (multimappers included, as in 30S-seq) | needs a change in step 8 |
 | A4 | Fig. 5C, D | Footprints along the plasmid AGG-*gfp* mRNA | — | sequence of pAGG-GFP-8R (not public, as far as we know). Optional | blocked |
 
@@ -28,7 +28,7 @@ Expected from the paper, to check against: 30S footprints peak at ~14 nt (12–2
 | B1 | Fig. 1c | Share of reads in rRNA, tRNA and mRNA regions (5′UTR, Start, ORF, Stop), 30S vs 70S, by genotype | A3 (ncRNA counts) and region assignment (step 14) with the 30S-seq definitions (below) | 30S fraction only, no Free/T split |
 | B2 | Fig. 1d, e; 3d, g; 4c, f | Gene profiles, 30S over 70S, with ORF and TSS arrows: *sodB, tisB, focA, skp, alx, ucpA* | bigWig (step 13) + TSS annotation | single replicate: no min–max band |
 | B3 | Fig. 1f | Global footprint: 30S and 70S coverage around the start codon, first genes of operons with ≥ 15 fragments at the TIR, every gene weighted equally | step 14 + operon annotation | — |
-| B4 | Fig. 2 | **2D heatmap**: position of the 5′ end vs position of the 3′ end of each footprint, relative to the start codon, with 1D projections; one panel per fraction and genotype | step 14 per-read table (same as A2) | MNase bias at +2 (fewer ends there), also expected here |
+| B4 | Fig. 2 | **2D heatmap**: position of the 5′ end vs position of the 3′ end of each footprint, relative to the start codon, with 1D projections; one panel per fraction and genotype | plotting script: `07_start_windows/ends_2d.tsv` (step 14 written) | MNase bias at +2 (fewer ends there), also expected here |
 | B5 | Ext. Data Fig. 7 | Number of sites with 30S/70S ≥ 5 per region (FarUTR, PreStart, Start) | step 15 | — |
 | B6 | Fig. 3e, f; 4a | uRBS ranking by 30S enrichment, and positions of uRBS relative to the start codon | step 15 | enrichment = 30S/70S or 30S/Start, not normalised to RNA levels (no RNA-seq) |
 | B7 | Fig. 4i, j | SD-like motifs (weak, mild, strong) in uRBS vs all FarUTR sequence, with hypergeometric test; distribution of motif types | step 16 (anti-SD), same motif classes as 30S-seq | — |
@@ -58,7 +58,7 @@ C4 is the strongest validation figure: independent data and protocol, same biolo
 ## What the pipeline needs for these figures
 
 1. **Step 8 keeps its alignments and names features by gene** (A3, B1). Count reads per feature with multimappers. Small change.
-2. **Step 14: per-read table** around annotated start codons: gene, strand, 5′ and 3′ offsets, length, sample (A2, B3, B4, B8, C1). One module feeds five figures.
+2. ~~**Step 14: per-read table** around annotated start codons~~ (written 02/12/2026: `modules/start_windows.nf`). Gives the per-read table, reads per gene and region, metagene and 2D tables (A2, B3, B4, B8, C1).
 3. **TSS and operon annotation** (B2, B3, step 15). EcoCyc needs a licence. Public alternatives: RegulonDB (TSS and operons) or dRNA-seq TSS maps of MG1655. Decide and record the source in `run_info.txt`.
 4. **30S-seq uRBS list** (C4): get Table 3 from the 30S-seq supplementary material.
 5. **Alignment settings.** The 30S-seq settings (above) differ from ours (`--very-sensitive`, MAPQ ≥ 10, ≥ 12 nt). Two options: copy them for comparability with 30S-seq (C4), or keep the NAR-driven 12 nt to keep the 12–13 nt 30S footprints. To decide after the first run, from the length table.

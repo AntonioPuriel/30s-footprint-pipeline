@@ -178,6 +178,9 @@ report="$BASE/results/run_all_report.txt"
     echo "== Footprint lengths"
     cat "$BASE/results/04_footprint_qc/footprint_lengths_report.txt"
     echo
+    echo "== Reads around start codons (reports/start_windows_summary.tsv)"
+    cat "$BASE/results/reports/start_windows_summary.tsv"
+    echo
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
 } > "$report"
