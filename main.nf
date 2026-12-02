@@ -68,7 +68,7 @@ workflow {
     REMOVE_RRNA(CUTADAPT.out.reads, BUILD_CONTAMINANTS.out.index, PREPARE_REFERENCE.out.table,
                 file("${projectDir}/bin/ncrna_counts.awk", checkIfExists: true))
     REMOVE_RRNA.out.counts
-        .collectFile(name: 'ncrna_counts.tsv', keepHeader: true, skip: 1, sort: true,
+        .collectFile(name: 'ncrna_counts.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                      storeDir: "${params.outdir}/02_rrna")
 
     // ---- Step 9: alignment ----
@@ -79,7 +79,7 @@ workflow {
     // ---- Step 11: footprint lengths ----
     FOOTPRINT_LENGTHS(ALIGN.out.bam)
     lengths = FOOTPRINT_LENGTHS.out.tsv
-        .collectFile(name: 'footprint_lengths.tsv', keepHeader: true, skip: 1, sort: true,
+        .collectFile(name: 'footprint_lengths.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                      storeDir: "${params.outdir}/04_footprint_qc")
     LENGTH_SUMMARY(lengths)
 
@@ -92,16 +92,16 @@ workflow {
     READ_TABLE(ALIGN.out.bam, START_WINDOWS.out.bed, file("${projectDir}/bin/read_table.awk", checkIfExists: true))
     def windows_dir = "${params.outdir}/07_start_windows"
     READ_TABLE.out.regions
-        .collectFile(name: 'gene_regions.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+        .collectFile(name: 'gene_regions.tsv', keepHeader: true, skip: 1, sort: { f -> f.name }, storeDir: windows_dir)
     READ_TABLE.out.metagene_5p
-        .collectFile(name: 'metagene_5p.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+        .collectFile(name: 'metagene_5p.tsv', keepHeader: true, skip: 1, sort: { f -> f.name }, storeDir: windows_dir)
     READ_TABLE.out.metagene_3p
-        .collectFile(name: 'metagene_3p.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+        .collectFile(name: 'metagene_3p.tsv', keepHeader: true, skip: 1, sort: { f -> f.name }, storeDir: windows_dir)
     READ_TABLE.out.ends_2d
-        .collectFile(name: 'ends_2d.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+        .collectFile(name: 'ends_2d.tsv', keepHeader: true, skip: 1, sort: { f -> f.name }, storeDir: windows_dir)
     READ_TABLE.out.metrics
         .collectFile(name: 'start_windows_summary.tsv', storeDir: "${params.outdir}/reports",
-                     sort: true, seed: "sample\tmetric\treads\n")
+                     sort: { f -> f.name }, seed: "sample\tmetric\treads\n")
 
     // ---- Step 15: upstream 30S binding sites (uRBS), one call per genotype ----
     // Needs the transcription start sites (--tss_gff) and, per genotype, a 30S
@@ -131,8 +131,11 @@ workflow {
                 tuple(genotype, tables[i30], n[i30], tables[i70], n[i70])
             }
         CALL_URBS(pairs, ASSIGN_TSS.out.genes, file("${projectDir}/bin/call_urbs.awk", checkIfExists: true))
+        // Collected files are sorted by file name, not by path: the path holds the
+        // task hash, and the order of the rows sets which random background and
+        // shuffles each site gets in steps 16-18.
         urbs_sites = CALL_URBS.out.sites
-            .collectFile(name: 'urbs_sites.tsv', keepHeader: true, skip: 1, sort: true,
+            .collectFile(name: 'urbs_sites.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs")
 
         // ---- Step 16: pairing of the sites with the anti-SD ----
@@ -144,7 +147,7 @@ workflow {
         // ---- Step 17: accessibility of the sites and of their anti-SD pairing ----
         // ---- 17b: the start region of every tested gene ----
         tested_genes = CALL_URBS.out.tested
-            .collectFile(name: 'tested_genes.tsv', keepHeader: true, skip: 1, sort: true,
+            .collectFile(name: 'tested_genes.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs")
         ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites, tested_genes,
                       file("${projectDir}/bin/access_context.awk", checkIfExists: true),
@@ -157,7 +160,7 @@ workflow {
                file("${projectDir}/bin/motif_summary.awk", checkIfExists: true))
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
-                         sort: true, seed: "genotype\tmetric\tvalue\n")
+                         sort: { f -> f.name }, seed: "genotype\tmetric\tvalue\n")
 
         // ---- Genotype comparison: every genotype against --urbs_reference ----
         // Rarefaction (number of uRBS at matched depth) and the reference
@@ -172,7 +175,7 @@ workflow {
             file("${projectDir}/bin/downsample.awk", checkIfExists: true),
             file("${projectDir}/bin/call_urbs.awk", checkIfExists: true))
         RAREFY_URBS.out.table
-            .collectFile(name: 'rarefaction.tsv', keepHeader: true, skip: 1, sort: true,
+            .collectFile(name: 'rarefaction.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs/genotypes")
         ref_sites = CALL_URBS.out.sites
             .filter { f -> f.name == "${params.urbs_reference}.urbs_sites.tsv" }
@@ -184,11 +187,11 @@ workflow {
             ref_sites,
             file("${projectDir}/bin/compare_sites.awk", checkIfExists: true))
         COMPARE_SITES.out.sites
-            .collectFile(name: 'site_comparison.tsv', keepHeader: true, skip: 1, sort: true,
+            .collectFile(name: 'site_comparison.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs/genotypes")
         COMPARE_SITES.out.metrics
             .collectFile(name: 'genotype_comparison.tsv', storeDir: "${params.outdir}/reports",
-                         sort: true, seed: "genotype\tmetric\tvalue\n")
+                         sort: { f -> f.name }, seed: "genotype\tmetric\tvalue\n")
     }
     else {
         log.warn "Step 15 (uRBS) skipped: give the transcription start sites with --tss_gff (RegulonDB PromoterSet.gff3)"
@@ -198,7 +201,7 @@ workflow {
     CUTADAPT.out.metrics
         .mix(REMOVE_RRNA.out.metrics, ALIGN.out.metrics)
         .collectFile(name: 'read_summary.tsv', storeDir: "${params.outdir}/reports",
-                     sort: true, seed: "sample\tstep\treads\n")
+                     sort: { f -> f.name }, seed: "sample\tstep\treads\n")
 
     // ---- Tool versions, one line per process and tool ----
     channel.topic('versions')
