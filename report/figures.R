@@ -9,6 +9,12 @@
 #   A2  metagene of 5' and 3' ends around the start codon, by footprint length
 #       (NAR Fig. 4A-D): WT in the main figure, every sample in A2_all_samples
 #   A3  initiator vs elongator tRNA reads, 30S and 70S, by genotype (NAR Fig. 5A)
+#   B1  where the reads go: ncRNA, genome and start-window regions (30S-seq Fig. 1c)
+#   B2  coverage along named genes, 30S over 70S, wild type (30S-seq Figs. 1d-e, 3d, 3g, 4c, 4f);
+#       needs 07_start_windows/per_sample/*.reads_at_starts.tsv.gz
+#   B4  2D map of footprint 5' vs 3' ends around start codons, and its projections (30S-seq Fig. 2)
+#   B5  sites with 30S/70S >= 5 by region (30S-seq Ext. Data Fig. 7)
+#   B6  wild-type sites ranked by 30S/70S, and positions of the uRBS (30S-seq Figs. 3e-f, 4a)
 #   C5  accessibility of the wild-type sites against matched background (step 17)
 #   C6  anti-SD pairing against the energy to open the paired bases (steps 16-17)
 #   C5 and C6 are drawn only when the results have 10_access/ (step 17).
@@ -284,6 +290,325 @@ a3_caption <- paste0(
     ", so the 30S/70S reversal of the NAR depends on the normalisation; the rise of initiator tRNA in the 70S ",
     "fraction of the mutants holds with both. One library per fraction and genotype (n = 1): no statistical test.")
 save_figure(a3_plot, "A3_trna_initiator", 180, 85, a3_caption)
+
+# ---- B: figures of the 30S-seq preprint (Jagodnik et al. 2025) adapted to these data ----
+# 30S-seq has Free-30S, T-30S and 70S fractions with 3 replicates and RNA-seq;
+# here one 30S and one 70S library per genotype. Regions as in 30S-seq: FarUTR
+# (3' end at -20 or upstream), PreStart (3' end -19 to +2), Start (the read
+# holds the whole start codon), ORF. Steps 14 (start windows) and 15 (sites).
+fraction_labels <- c(`30S` = "30S fraction", `70S` = "70S fraction")
+region_levels   <- c("FarUTR", "PreStart", "Start", "ORF")
+region_fill     <- c(FarUTR = "#f3c3a5", PreStart = "#e09068", Start = "#8a7d3c", ORF = "#33401a")
+aligned_all <- read_table("reports", "read_summary.tsv")[step == "4_aligned_mapq", .(sample, aligned = reads)]
+
+# ---- B1: where the reads go (30S-seq Fig. 1c) ----
+# Left: every trimmed read, by what it aligned to in step 8 (ncRNA set) or 9
+# (genome, MAPQ >= 10). Right: the genome reads inside the start-codon windows
+# of step 14 (-400 to +100), by region. The windows cover the first 100 nt of
+# each ORF only, so ORF is not the share of the whole coding sequence.
+steps <- dcast(read_table("reports", "read_summary.tsv"), sample ~ step, value.var = "reads")
+ncrna <- read_table("02_rrna", "ncrna_counts.tsv")
+ncrna[, kind := fifelse(type %in% c("rRNA", "tRNA"), type, "other ncRNA")]
+fate <- ncrna[, .(reads = sum(reads)), by = .(sample, subunit, genotype, kind)]
+fate <- rbind(fate,
+              merge(unique(ncrna[, .(sample, subunit, genotype)]), steps, by = "sample")[,
+                  .(sample, subunit, genotype,
+                    kind  = rep(c("genome (MAPQ >= 10)", "not kept"), each = .N),
+                    reads = c(`4_aligned_mapq`, `3_not_rrna` - `4_aligned_mapq`))])
+fate[, share := reads / sum(reads), by = sample]
+fate_levels <- c("rRNA", "tRNA", "other ncRNA", "not kept", "genome (MAPQ >= 10)")
+fate_fill   <- c(rRNA = "#7a7f86", tRNA = "#b9c0ae", `other ncRNA` = "#d8ddcd", `not kept` = "#f1f2ee",
+                 `genome (MAPQ >= 10)` = "#4a5a22")
+fate[, kind := factor(kind, levels = fate_levels)]
+
+regions <- read_table("07_start_windows", "gene_regions.tsv")
+regions <- melt(regions, id.vars = c("sample", "subunit", "genotype", "locus_tag", "gene"),
+                measure.vars = region_levels, variable.name = "kind", value.name = "reads")
+regions <- regions[, .(reads = sum(reads)), by = .(sample, subunit, genotype, kind)]
+regions[, share := reads / sum(reads), by = sample]
+regions[, kind := factor(kind, levels = region_levels)]
+
+b1_data <- rbind(fate[, panel := "All trimmed reads"], regions[, panel := "Genome reads in the start windows"])
+b1_data[, panel := factor(panel, levels = c("All trimmed reads", "Genome reads in the start windows"))]
+b1_data[, genotype := as_genotype(genotype)]
+b1_data[, kind := factor(kind, levels = c(fate_levels, region_levels))]
+b1_data[, lab := fifelse(share >= 0.06, percent(share, accuracy = 1), "")]
+b1_data[, lab_colour := fifelse(kind %in% c("genome (MAPQ >= 10)", "Start", "ORF", "rRNA"), "light", "dark")]
+
+b1 <- ggplot(b1_data, aes(x = genotype, y = share, fill = kind)) +
+    geom_col(width = 0.75, colour = palette_fp[["surface"]], linewidth = 0.3,
+             position = position_stack(reverse = TRUE)) +
+    geom_text(aes(label = lab, colour = lab_colour, group = kind), position = position_stack(vjust = 0.5, reverse = TRUE),
+              size = 2.3, family = font_body) +
+    facet_grid(subunit ~ panel, labeller = labeller(subunit = fraction_labels)) +
+    coord_flip() +
+    scale_x_discrete(labels = genotype_expr, limits = rev) +
+    scale_y_continuous(labels = percent_format(accuracy = 1), expand = expansion(0)) +
+    scale_fill_manual(values = c(fate_fill, region_fill), name = NULL, drop = TRUE) +
+    scale_colour_manual(values = c(light = "#ffffff", dark = palette_fp[["fg"]]), guide = "none") +
+    guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+    labs(x = NULL, y = "Share of reads", title = "Where the reads of each library go") +
+    theme_fp() +
+    theme(panel.grid.major.y = element_blank(), panel.spacing.x = unit(6, "mm"))
+
+rrna_share <- fate[kind == "rRNA"][order(subunit, genotype)]
+b1_caption <- paste0(
+    "B1. Reads of each library, adapted from Jagodnik et al. 2025 (30S-seq), Fig. 1c. Left: every read after ",
+    "trimming, by what it aligned to: the ncRNA set of step 8 (rRNA, tRNA, other ncRNA and tmRNA, one alignment ",
+    "per read), the genome with MAPQ >= 10 (step 9), or neither (not kept: unaligned, multimapped or shorter ",
+    "than 12 nt). rRNA: ", paste0(rrna_share$subunit, " ", genotype_labels[as.character(rrna_share$genotype)], " ",
+                                   percent(rrna_share$share, accuracy = 1), collapse = ", "),
+    ". Right: the genome reads that fall in the windows around annotated start codons (step 14, -400 to +100 ",
+    "nt), by the regions of 30S-seq: FarUTR (3' end at -20 or upstream), PreStart (3' end from -19 to +2), Start ",
+    "(the read holds the whole start codon), ORF. The windows reach only 100 nt into each ORF, so ORF here is ",
+    "not the share of whole coding sequences, and the upstream part also holds reads of upstream genes. ",
+    "30S-seq split the 30S into Free and translating (T) fractions; here there is one 30S fraction. One library ",
+    "per fraction and genotype (n = 1). Shares below 6 % are not labelled.")
+save_figure(b1, "B1_read_fates", 180, 95, b1_caption)
+
+# ---- B2: gene profiles, 30S over 70S (30S-seq Fig. 1d, e; 3d, g; 4c, f) ----
+# Coverage of each gene's start window from the per-read table of step 14:
+# every read covers its bases from 5' to 3' end. Reads per million aligned reads.
+b2_genes <- c("sodB", "tisB", "focA", "skp", "alx", "ucpA")
+b2_from  <- -250
+reads_file <- function(s) file.path(results, "07_start_windows", "per_sample", paste0(s, ".reads_at_starts.tsv.gz"))
+b2_samples <- c("30S_WT", "70S_WT")
+if (!all(file.exists(reads_file(b2_samples)))) {
+    message("B2 skipped: no 07_start_windows/per_sample/*.reads_at_starts.tsv.gz")
+} else {
+    cover <- rbindlist(lapply(b2_samples, function(s) {
+        # gzfile(): fread needs R.utils to read .gz
+        r <- as.data.table(read.delim(gzfile(reads_file(s)), stringsAsFactors = FALSE))[gene %in% b2_genes]
+        r[, i := .I]
+        pos <- r[, .(pos = seq(end5, end3)), by = .(gene, i)]
+        pos[, .(reads = .N), by = .(gene, pos)][, sample := s]
+    }))
+    cover <- merge(cover, aligned_all, by = "sample")
+    cover[, rpm := reads / aligned * 1e6]
+    cover[, subunit := sub("_.*", "", sample)]
+    # every position from b2_from to +100 drawn, zero where no read covers it
+    grid <- CJ(gene = b2_genes, pos = b2_from:100, subunit = c("30S", "70S"))
+    cover <- merge(grid, cover[pos >= b2_from & pos <= 100, .(gene, pos, subunit, rpm)],
+                   by = c("gene", "pos", "subunit"), all.x = TRUE)
+    cover[is.na(rpm), rpm := 0]
+    cover[, gene := factor(gene, levels = b2_genes)]
+
+    tss <- read_table("08_urbs", "gene_tss.tsv")[gene %in% b2_genes, .(gene, tss = -utr_length)]
+    tss[, gene := factor(gene, levels = b2_genes)]
+    tss_shown <- tss[tss >= b2_from]
+    sites <- fread(file.path(results, "08_urbs", "urbs_sites.tsv"), sep = "\t")[genotype == "WT" & gene %in% b2_genes]
+    sites <- sites[uRBS == "yes"]
+    sites[, class := fifelse(uRBS_fdr == "yes", "uRBS_fdr", "uRBS (rule only)")]
+    sites[, gene := factor(gene, levels = b2_genes)]
+    subunit_colour <- c(`30S` = "#4a5a22", `70S` = "#7a7f86")
+
+    b2 <- ggplot(cover, aes(pos, rpm)) +
+        annotate("rect", xmin = 0, xmax = 100, ymin = -Inf, ymax = Inf, fill = palette_fp[["soft"]], alpha = 0.6) +
+        geom_rect(data = sites, aes(xmin = site_start, xmax = site_end, ymin = -Inf, ymax = Inf),
+                  inherit.aes = FALSE, fill = "#e09068", alpha = 0.25) +
+        geom_area(data = cover[subunit == "70S"], fill = subunit_colour[["70S"]], alpha = 0.35) +
+        geom_line(aes(colour = subunit), linewidth = 0.4) +
+        geom_vline(data = tss_shown, aes(xintercept = tss), colour = palette_fp[["fg"]], linewidth = 0.3,
+                   linetype = "22") +
+        geom_text(data = tss_shown, aes(x = tss, y = Inf, label = "TSS"), inherit.aes = FALSE, vjust = 1.3,
+                  hjust = -0.1, size = 2.3, colour = palette_fp[["fg"]], family = font_body) +
+        facet_wrap(~ gene, ncol = 2, scales = "free_y",
+                   labeller = as_labeller(function(x) x)) +
+        scale_colour_manual(values = subunit_colour, labels = fraction_labels, name = NULL) +
+        scale_x_continuous(breaks = seq(b2_from, 100, 50), expand = expansion(0)) +
+        scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+        labs(x = "Position relative to the start codon (nt)", y = "Coverage (reads per million aligned)",
+             title = "Footprint coverage along named genes, wild type") +
+        theme_fp() +
+        theme(strip.text = element_text(face = "italic"), panel.spacing = unit(4, "mm"))
+
+    nreads <- cover[subunit == "30S", .(peak = max(rpm)), by = gene]
+    no_tss <- setdiff(b2_genes, as.character(tss$gene))
+    far    <- tss[tss < b2_from]
+    b2_caption <- paste0(
+        "B2. Coverage of the wild-type 30S (olive line) and 70S (grey, filled) footprints around the start codon of ",
+        "genes shown in Jagodnik et al. 2025 (30S-seq), Figs. 1d-e, 3d, 3g, 4c, 4f. Each read covers its bases from ",
+        "its 5' to its 3' end (per-read table of step 14), in reads per million aligned reads of its library. ",
+        "Shaded olive: the first 100 nt of the ORF; shaded rust: uRBS called in step 15 (rule, with or without the ",
+        "FDR); dashed line: the confirmed RegulonDB TSS used in step 15",
+        if (length(no_tss)) paste0(" (none for ", paste(no_tss, collapse = ", "), ")") else "",
+        if (nrow(far)) paste0("; TSS upstream of the axis: ", paste0(far$gene, " ", far$tss, collapse = ", ")) else "",
+        ". 30S-seq draws the mean of 3 replicates with a min-max band; here one library per fraction (n = 1), so ",
+        "no band. Peak 30S coverage: ", paste0(nreads$gene, " ", sprintf("%.0f", nreads$peak), collapse = ", "),
+        " RPM: tisB and focA have few reads in these data.")
+    save_figure(b2, "B2_gene_profiles_WT", 180, 150, b2_caption)
+}
+
+# ---- B4: 2D map of footprint 5' and 3' ends (30S-seq Fig. 2) ----
+# Reads per (5' end, 3' end) offset from step 14, in reads per million aligned.
+b4_x <- c(-80, 20)    # 5' end
+b4_y <- c(-40, 60)    # 3' end
+b4_min_rpm <- 5
+ends2d <- read_table("07_start_windows", "ends_2d.tsv")
+ends2d <- merge(ends2d, aligned_all, by = "sample")
+ends2d[, rpm := reads / aligned * 1e6]
+ends2d[, genotype := as_genotype(genotype)]
+b4_in <- ends2d[end5 >= b4_x[1] & end5 <= b4_x[2] & end3 >= b4_y[1] & end3 <= b4_y[2]]
+lengths_iso <- data.table(len = c(14, 30, 40))   # end3 = end5 + len - 1
+b4 <- ggplot(b4_in[rpm >= b4_min_rpm], aes(end5, end3)) +
+    geom_tile(aes(fill = rpm), width = 1, height = 1) +
+    geom_abline(data = lengths_iso, aes(intercept = len - 1, slope = 1), colour = palette_fp[["muted"]],
+                linewidth = 0.25, linetype = "13") +
+    geom_hline(yintercept = c(-0.5, 2.5), colour = palette_fp[["fg"]], linewidth = 0.2, linetype = "22") +
+    geom_vline(xintercept = c(-0.5, 2.5), colour = palette_fp[["fg"]], linewidth = 0.2, linetype = "22") +
+    facet_grid(subunit ~ genotype, labeller = labeller(subunit = fraction_labels,
+                                                       genotype = as_labeller(genotype_math, label_parsed))) +
+    scale_fill_gradientn(colours = ramp, trans = "log10", labels = label_comma(), name = "Reads per\nmillion",
+                         breaks = c(5, 20, 100, 500)) +
+    guides(fill = guide_colourbar(barheight = unit(40, "mm"), barwidth = unit(3, "mm"))) +
+    scale_x_continuous(breaks = seq(b4_x[1], b4_x[2], 20), limits = b4_x + c(-0.5, 0.5), expand = expansion(0)) +
+    scale_y_continuous(breaks = seq(b4_y[1], b4_y[2], 20), limits = b4_y + c(-0.5, 0.5), expand = expansion(0)) +
+    coord_fixed() +
+    labs(x = "5' end relative to the start codon (nt)", y = "3' end relative to the start codon (nt)",
+         title = "5' and 3' ends of each footprint around start codons") +
+    theme_fp() +
+    theme(legend.position = "right", panel.grid.major = element_blank(), panel.spacing = unit(4, "mm"),
+          panel.background = element_rect(fill = palette_fp[["surface"]], colour = palette_fp[["line"]]))
+b4_share <- ends2d[, .(share = sum(reads[end5 >= b4_x[1] & end5 <= b4_x[2] & end3 >= b4_y[1] & end3 <= b4_y[2]]) /
+                       sum(reads)), by = .(subunit, genotype)][order(subunit, genotype)]
+b4_caption <- paste0(
+    "B4. Each footprint placed by its 5' end (x) and its 3' end (y) relative to the first base of the annotated ",
+    "start codon, adapted from Jagodnik et al. 2025 (30S-seq), Fig. 2; one panel per fraction and genotype. Reads ",
+    "summed over every start window of step 14, in reads per million aligned reads; cells below ", b4_min_rpm,
+    " RPM are not drawn. Dashed lines: the start codon (0 to +2) on each axis; dotted diagonals: footprints of 14, ",
+    "30 and 40 nt. A 30S on the start codon gives a short footprint whose 3' end stops a few nt past the AUG; ",
+    "reads with the 5' end far upstream and the 3' end near the start are long 30S footprints covering the ",
+    "5'UTR. Share of window reads inside the axes: ",
+    paste0(b4_share$subunit, " ", genotype_labels[as.character(b4_share$genotype)], " ",
+           percent(b4_share$share, accuracy = 1), collapse = ", "),
+    ". As in 30S-seq and A2, micrococcal nuclease cuts rarely 5' of G, so few ends fall at +2 (the G of AUG). ",
+    "One library per fraction and genotype (n = 1); the 1D projections are in B4_projections.")
+save_figure(b4, "B4_ends_2d", 180, 135, b4_caption)
+
+# 1D projections: reads by 5' end and by 3' end, as a share of each library's window reads
+proj <- rbind(
+    ends2d[, .(reads = sum(reads)), by = .(sample, subunit, genotype, pos = end5)][, end := "5' end"],
+    ends2d[, .(reads = sum(reads)), by = .(sample, subunit, genotype, pos = end3)][, end := "3' end"])
+proj[, share := reads / sum(reads), by = .(sample, end)]
+proj[, end := factor(end, levels = c("5' end", "3' end"))]
+b4p <- ggplot(proj[pos >= -80 & pos <= 60], aes(pos, share, colour = genotype, linetype = genotype)) +
+    geom_vline(xintercept = c(-0.5, 2.5), colour = palette_fp[["fg"]], linewidth = 0.2, linetype = "22") +
+    geom_line(linewidth = 0.45) +
+    facet_grid(subunit ~ end, labeller = labeller(subunit = fraction_labels), scales = "free_y") +
+    scale_colour_manual(values = genotype_colour, labels = genotype_expr, name = NULL) +
+    scale_linetype_manual(values = genotype_line, labels = genotype_expr, name = NULL) +
+    scale_x_continuous(breaks = seq(-80, 60, 20), expand = expansion(0)) +
+    scale_y_continuous(labels = percent_format(accuracy = 0.1), expand = expansion(mult = c(0, 0.05))) +
+    labs(x = "Position relative to the start codon (nt)", y = "Reads (% of the window reads of the library)",
+         title = "Footprint ends around start codons, one end at a time") +
+    theme_fp() +
+    theme(panel.spacing.x = unit(6, "mm"))
+b4p_caption <- paste0(
+    "B4 (projections). The map of B4 summed along each axis: reads by the position of their 5' end (left) and ",
+    "of their 3' end (right), as a share of all reads of the library in the start windows of step 14 (-400 to ",
+    "+100), drawn from -80 to +60. Dashed lines: the start codon. The mutants are drawn as shares because their ",
+    "libraries are 6-16 times smaller. One library per fraction and genotype (n = 1).")
+save_figure(b4p, "B4_projections", 180, 110, b4p_caption)
+
+# ---- B5: sites with 30S/70S >= 5 per region (30S-seq Ext. Data Fig. 7) ----
+# FarUTR and PreStart: the sites of step 15 with 30S/70S >= 5 and >= 10 30S
+# reads (the thresholds of the rule, without the comparison with Start).
+# Start: the start codon of each tested gene, same ratio and pseudocount.
+sites_all <- read_table("08_urbs", "urbs_sites.tsv")
+tested    <- read_table("08_urbs", "tested_genes.tsv")
+gr <- read_table("07_start_windows", "gene_regions.tsv")
+lib <- merge(unique(gr[, .(sample, subunit, genotype)]), aligned_all, by = "sample")
+start70 <- gr[subunit == "70S", .(genotype, locus_tag, start_70S = Start)]
+st <- merge(tested, start70, by = c("genotype", "locus_tag"), all.x = TRUE)
+st[is.na(start_70S), start_70S := 0]
+st <- merge(st, dcast(lib, genotype ~ subunit, value.var = "aligned"), by = "genotype")
+st[, ratio := ((start_30S + 1) / `30S`) / ((start_70S + 1) / `70S`)]
+b5 <- rbind(
+    sites_all[ratio_30S_70S >= 5 & reads_30S >= 10, .(n = .N), by = .(genotype, region)],
+    st[ratio >= 5, .(n = .N, region = "Start"), by = genotype])
+b5 <- merge(CJ(genotype = genotype_levels, region = c("FarUTR", "PreStart", "Start")), b5,
+            by = c("genotype", "region"), all.x = TRUE)
+b5[is.na(n), n := 0L]
+b5[, genotype := as_genotype(genotype)]
+b5[, region := factor(region, levels = c("FarUTR", "PreStart", "Start"))]
+b5_plot <- ggplot(b5, aes(region, n, fill = region)) +
+    geom_col(width = 0.7) +
+    geom_text(aes(label = n), vjust = -0.4, size = 2.6, colour = palette_fp[["fg"]], family = font_body) +
+    facet_wrap(~ genotype, labeller = as_labeller(genotype_math, label_parsed)) +
+    scale_fill_manual(values = region_fill, guide = "none") +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+    labs(x = NULL, y = "Sites with 30S/70S >= 5", title = "30S-enriched sites by region") +
+    theme_fp() +
+    theme(panel.grid.major.x = element_blank())
+ntested <- tested[, .N, by = genotype][order(match(genotype, genotype_levels))]
+b5_caption <- paste0(
+    "B5. Number of sites with 30S/70S >= 5, by region, adapted from Jagodnik et al. 2025 (30S-seq), Extended ",
+    "Data Fig. 7. FarUTR and PreStart: the sites of step 15 (peaks of 30S coverage in the 5'UTR) with 30S/70S >= 5 ",
+    "and at least 10 30S reads, the thresholds of the uRBS rule without its comparison with the Start reads. ",
+    "Start: the start codon of each tested gene with 30S/70S >= 5. Ratios in reads per million aligned reads, ",
+    "pseudocount 1, as in step 15. Only genes tested in step 15 (>= 10 30S reads on the start codon): ",
+    paste0(genotype_labels[ntested$genotype], " ", ntested$N, collapse = ", "),
+    " genes, so the counts of the mutants mostly reflect their depth (B5 is not normalised; see the rarefaction ",
+    "of step 15b). 30S-seq used the T-30S/70S ratio; here the whole 30S fraction. n = 1 per fraction and genotype.")
+save_figure(b5_plot, "B5_enriched_sites", 150, 75, b5_caption)
+
+# ---- B6: uRBS ranking and positions (30S-seq Figs. 3e, f; 4a), wild type ----
+wt_sites <- sites_all[genotype == "WT"]
+wt_sites[, class := fifelse(uRBS_fdr == "yes", "uRBS_fdr", fifelse(uRBS == "yes", "uRBS", "site"))]
+wt_sites[, class := factor(class, levels = c("site", "uRBS", "uRBS_fdr"))]
+b6_colour <- c(site = "#b9c0ae", uRBS = "#e09068", uRBS_fdr = "#4a5a22")
+b6_labels <- c(site = "Other sites", uRBS = "uRBS (rule only)", uRBS_fdr = "uRBS_fdr")
+setorder(wt_sites, region, -ratio_30S_70S)
+wt_sites[, rank := seq_len(.N), by = region]
+# labels: the uRBS_fdr with the highest site/Start ratio, 6 per region; labels that would overlap are dropped
+top <- wt_sites[class == "uRBS_fdr"][order(-ratio_site_start)][, head(.SD, 6), by = region]
+b6a <- ggplot(wt_sites, aes(rank, ratio_30S_70S)) +
+    geom_hline(yintercept = 5, colour = palette_fp[["muted"]], linewidth = 0.3, linetype = "22") +
+    geom_point(aes(colour = class, size = class), alpha = 0.85) +
+    geom_text(data = top, aes(label = gene), angle = 90, hjust = -0.25, size = 2.2, fontface = "italic",
+              colour = palette_fp[["fg"]], family = font_body, check_overlap = TRUE) +
+    facet_wrap(~ region, labeller = as_labeller(c(FarUTR = "FarUTR (3' end at -20 or upstream)",
+                                                  PreStart = "PreStart (3' end -19 to +2)")), scales = "free_x") +
+    scale_colour_manual(values = b6_colour, labels = b6_labels, name = NULL) +
+    scale_size_manual(values = c(site = 0.5, uRBS = 1.1, uRBS_fdr = 1.4), guide = "none") +
+    scale_y_log10(labels = label_comma(), expand = expansion(mult = c(0.03, 0.2))) +
+    labs(x = "Sites ranked by 30S/70S within the region", y = "30S/70S (reads per million, log scale)",
+         title = "Upstream sites ranked by 30S enrichment, wild type") +
+    theme_fp()
+b6a_caption <- paste0(
+    "B6. Every site of step 15 in the wild type (peaks of 30S coverage in the 5'UTR of the ", nrow(tested[genotype == "WT"]),
+    " genes tested), ranked by 30S/70S in reads per million aligned reads (pseudocount 1), adapted from Jagodnik et ",
+    "al. 2025 (30S-seq), Figs. 3e-f. Dashed line: the ratio of 5 of the uRBS rule; the rule also needs >= 10 30S ",
+    "reads and 30S >= Start of the same mRNA, so some sites above the line are not uRBS. uRBS_fdr: uRBS that pass ",
+    "the empirical FDR of step 15 (per-gene permutations of the upstream reads, q <= 0.05). Labels: up to 6 ",
+    "uRBS_fdr per region with the highest site/Start ratio (",
+    paste0(top$gene, collapse = ", "), "; labels that would overlap are not drawn). Sites: ",
+    paste0(b6_labels[levels(wt_sites$class)], " ", as.integer(table(wt_sites$class)), collapse = ", "),
+    ". 30S-seq ranks by T-30S/70S normalised to RNA-seq; there is no RNA-seq here, and n = 1.")
+save_figure(b6a, "B6_ranking_WT", 180, 95, b6a_caption)
+
+urbs_pos <- sites_all[uRBS == "yes"]
+urbs_pos[, class := factor(fifelse(uRBS_fdr == "yes", "uRBS_fdr", "uRBS"), levels = c("uRBS", "uRBS_fdr"))]
+urbs_pos[, genotype := as_genotype(genotype)]
+b6b <- ggplot(urbs_pos, aes(site_end, fill = class)) +
+    geom_vline(xintercept = -19.5, colour = palette_fp[["muted"]], linewidth = 0.3, linetype = "22") +
+    geom_histogram(binwidth = 10, boundary = 0.5, colour = palette_fp[["surface"]], linewidth = 0.2) +
+    facet_wrap(~ genotype, ncol = 1, scales = "free_y", labeller = as_labeller(genotype_math, label_parsed)) +
+    scale_fill_manual(values = b6_colour, labels = b6_labels, name = NULL) +
+    scale_x_continuous(breaks = seq(-400, 0, 50)) +
+    scale_y_continuous(breaks = function(l) unique(floor(pretty(l))), expand = expansion(mult = c(0, 0.1))) +
+    labs(x = "3' end of the uRBS relative to the start codon (nt)", y = "uRBS",
+         title = "Where the uRBS sit") +
+    theme_fp()
+pos_n <- urbs_pos[, .(n = .N, far = sum(region == "FarUTR"), med = as.numeric(median(site_end))), by = genotype][order(genotype)]
+b6b_caption <- paste0(
+    "B6 (positions). 3' end of each uRBS (step 15) relative to the first base of the start codon, in bins of 10 ",
+    "nt, adapted from Jagodnik et al. 2025 (30S-seq), Fig. 4a. Dashed line: the FarUTR / PreStart boundary ",
+    "(3' end at -20). uRBS per genotype (FarUTR of them): ",
+    paste0(genotype_labels[as.character(pos_n$genotype)], " ", pos_n$n, " (", pos_n$far, ")", collapse = ", "),
+    ". How far upstream a uRBS can be found depends on the 5'UTR length, taken from the farthest confirmed ",
+    "RegulonDB TSS (at most 400 nt). n = 1 per fraction and genotype.")
+save_figure(b6b, "B6_positions", 150, 120, b6b_caption)
 
 # ---- C5, C6: accessibility of the uRBS (step 17), wild type ----
 # Classes of step 16: uRBS_fdr (uRBS that pass the empirical FDR), uRBS (the
