@@ -4,27 +4,31 @@
 // shuffled copies of the sites (dinucleotides kept).
 process MOTIFS {
     label 'process_low'
-    publishDir "${params.outdir}/11_motifs", mode: 'copy', pattern: '{motif_sets.tsv,motif_summary.tsv,streme}'
+    tag "seed ${seed}"
+    // seed 1: the results (11_motifs); other seeds: only the summary (seeds/seed_<n>)
+    publishDir "${params.outdir}", mode: 'copy', saveAs: { fn ->
+        seed == 1 ? "11_motifs/${fn}" : (fn == 'motif_summary.tsv' ? "seeds/seed_${seed}/${fn}" : null)
+    }
     conda 'bioconda::meme=5.5.9'
 
     input:
-    path windows      // usd_sites.tsv (step 16: sites and background windows)
+    tuple val(seed), path(windows)  // usd_sites.tsv of one seed (step 16: sites and background windows); the seed also drives the G+C-matched sets and STREME
     path sets_awk     // bin/motif_sets.awk
     path summary_awk  // bin/motif_summary.awk
 
     output:
     path "motif_sets.tsv",    emit: sets
-    path "motif_summary.tsv", emit: summary
+    tuple val(seed), path("motif_summary.tsv"), emit: summary
     path "streme",            emit: streme, optional: true
     tuple val("${task.process}"), val('streme'), eval("streme --version 2> /dev/null || true"), topic: versions
 
     script:
     """
     set -o pipefail
-    awk -v min_seqs=${params.motif_min_seqs} -v matched=${params.motif_matched} -v seed=${params.motif_seed} \\
+    awk -v min_seqs=${params.motif_min_seqs} -v matched=${params.motif_matched} -v seed=${seed} \\
         -f ${sets_awk} ${windows} > motif_sets.tsv
     mkdir streme
-    opts="--rna --minw ${params.motif_minw} --maxw ${params.motif_maxw} --nmotifs ${params.motif_nmotifs} --seed ${params.motif_seed} --verbosity 1"
+    opts="--rna --minw ${params.motif_minw} --maxw ${params.motif_maxw} --nmotifs ${params.motif_nmotifs} --seed ${seed} --verbosity 1"
     for set in \$(awk -F'\\t' 'NR > 1 && \$NF == "yes" { print \$1 "." \$2 }' motif_sets.tsv); do
         streme --p \$set.primary.fa --n \$set.control.fa    \$opts --oc streme/\$set.background
         streme --p \$set.primary.fa --n \$set.control_gc.fa \$opts --oc streme/\$set.background_gc

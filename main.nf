@@ -21,6 +21,7 @@ include { ASSIGN_TSS; CALL_URBS; RAREFY_URBS; COMPARE_SITES } from './modules/ur
 include { USD_PAIRING                             } from './modules/usd'
 include { ACCESSIBILITY                           } from './modules/access'
 include { MOTIFS                                  } from './modules/motifs'
+include { SEED_SUMMARY                            } from './modules/seeds'
 
 workflow {
 
@@ -36,6 +37,10 @@ workflow {
     }
     if (params.utr_max > params.window_upstream) {
         error "--utr_max (${params.utr_max}) cannot be larger than --window_upstream (${params.window_upstream}): step 15 only sees the reads of the step 14 windows"
+    }
+    def n_seeds = params.seeds.toString().isInteger() ? params.seeds.toString().toInteger() : 0
+    if (n_seeds < 1) {
+        error "--seeds must be a whole number, at least 1 (got '${params.seeds}')"
     }
     if (params.umi) {
         error "--umi: UMI extraction and deduplication (step 10) are not written yet. Without UMIs, do not deduplicate by position alone"
@@ -138,8 +143,11 @@ workflow {
             .collectFile(name: 'urbs_sites.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs")
 
+        // ---- Steps 16-18 run once per seed: seed 1 gives the results ----
+        seeds = channel.of(1..n_seeds)
+
         // ---- Step 16: pairing of the sites with the anti-SD ----
-        USD_PAIRING(fasta, ASSIGN_TSS.out.genes, urbs_sites,
+        USD_PAIRING(seeds, fasta, ASSIGN_TSS.out.genes, urbs_sites.first(),
                     file("${projectDir}/bin/usd_windows.awk", checkIfExists: true),
                     file("${projectDir}/bin/usd_shuffle.awk", checkIfExists: true),
                     file("${projectDir}/bin/usd_summary.awk", checkIfExists: true))
@@ -149,7 +157,7 @@ workflow {
         tested_genes = CALL_URBS.out.tested
             .collectFile(name: 'tested_genes.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs")
-        ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites, tested_genes,
+        ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites, tested_genes.first(),
                       file("${projectDir}/bin/access_context.awk", checkIfExists: true),
                       file("${projectDir}/bin/access_summary.awk", checkIfExists: true),
                       file("${projectDir}/bin/access_start.awk", checkIfExists: true))
@@ -158,6 +166,20 @@ workflow {
         MOTIFS(USD_PAIRING.out.sites,
                file("${projectDir}/bin/motif_sets.awk", checkIfExists: true),
                file("${projectDir}/bin/motif_summary.awk", checkIfExists: true))
+
+        // ---- Robustness of steps 16-18 to the random draws ----
+        // Each summary of every seed, with the seed in the first column
+        def with_seed = { name, ch ->
+            ch.collectFile(name: name, sort: true, seed: "# seed, then the columns of ${name}\n") { seed, f ->
+                f.readLines().drop(1).findAll { line -> line }.collect { line -> "${seed}\t${line}\n" }.join('')
+            }
+        }
+        SEED_SUMMARY(
+            with_seed.call('usd_summary.tsv', USD_PAIRING.out.summary),
+            with_seed.call('access_summary.tsv', ACCESSIBILITY.out.summary),
+            with_seed.call('start_summary.tsv', ACCESSIBILITY.out.start_summary),
+            with_seed.call('motif_summary.tsv', MOTIFS.out.summary),
+            file("${projectDir}/bin/seed_summary.awk", checkIfExists: true))
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
                          sort: { f -> f.name }, seed: "genotype\tmetric\tvalue\n")

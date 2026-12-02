@@ -273,6 +273,15 @@ report="$BASE/results/run_all_report.txt"
             "$BASE/results/11_motifs/motif_summary.tsv"
         echo
     fi
+    if [ -f "$BASE/results/reports/seed_summary.tsv" ]; then
+        echo "== Steps 16-18 over the seeds (reports/seed_summary.tsv): p-values significant in at least one seed"
+        echo "   seed_1 is the value in 09_usd/, 10_access/ and 11_motifs/; the last column counts the seeds with p <= 0.05"
+        awk -F'	' 'NR == 1 || ($9 != "NA" && $4 > 0 && $7 <= 0.05)' OFS='	' "$BASE/results/reports/seed_summary.tsv"             | cut -f1-9
+        echo
+        echo "== Motifs over the seeds (reports/motif_seed_summary.tsv): sets and controls with a significant motif in some seed"
+        awk -F'	' 'NR == 1 || $5 > 0' "$BASE/results/reports/motif_seed_summary.tsv"
+        echo
+    fi
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
 } > "$report"
