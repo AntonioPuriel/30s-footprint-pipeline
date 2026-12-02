@@ -9,6 +9,7 @@ process START_WINDOWS {
     input:
     path sizes
     path gff
+    path awk_script // bin/start_windows.awk
 
     output:
     path "start_windows.bed", emit: bed
@@ -16,7 +17,7 @@ process START_WINDOWS {
     script:
     """
     awk -v up=${params.window_upstream} -v down=${params.window_downstream} \\
-        -f ${projectDir}/bin/start_windows.awk ${sizes} ${gff} \\
+        -f ${awk_script} ${sizes} ${gff} \\
         | sort -k1,1 -k2,2n > start_windows.bed
     if [ ! -s start_windows.bed ]; then
         echo "No CDS in ${gff}" >&2
@@ -40,6 +41,7 @@ process READ_TABLE {
     input:
     tuple val(meta), path(bam), path(bai)
     path windows
+    path awk_script // bin/read_table.awk
 
     output:
     path "${meta.id}.reads_at_starts.tsv.gz", emit: reads
@@ -56,7 +58,7 @@ process READ_TABLE {
         | bedtools intersect -a stdin -b ${windows} -s -wa -wb \\
         | awk -v sample=${meta.id} -v subunit=${meta.subunit} -v genotype=${meta.genotype} \\
               -v up=${params.window_upstream} -v down=${params.window_downstream} \\
-              -v prefix=${meta.id} -f ${projectDir}/bin/read_table.awk \\
+              -v prefix=${meta.id} -f ${awk_script} \\
         > ${meta.id}.start_windows.metrics.tsv
     gzip ${meta.id}.reads_at_starts.tsv
     """

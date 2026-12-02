@@ -77,8 +77,8 @@ workflow {
     BIGWIG(PILEUP.out.bedgraph, PREPARE_REFERENCE.out.sizes)
 
     // ---- Step 14: reads around the annotated start codons ----
-    START_WINDOWS(PREPARE_REFERENCE.out.sizes, gff)
-    READ_TABLE(ALIGN.out.bam, START_WINDOWS.out.bed)
+    START_WINDOWS(PREPARE_REFERENCE.out.sizes, gff, file("${projectDir}/bin/start_windows.awk", checkIfExists: true))
+    READ_TABLE(ALIGN.out.bam, START_WINDOWS.out.bed, file("${projectDir}/bin/read_table.awk", checkIfExists: true))
     def windows_dir = "${params.outdir}/07_start_windows"
     READ_TABLE.out.regions
         .collectFile(name: 'gene_regions.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
