@@ -5,13 +5,17 @@
 // (with and without uRBS) and against the sites of the same mRNA.
 process ACCESSIBILITY {
     label 'process_low'
-    publishDir "${params.outdir}/10_access", mode: 'copy', pattern: '{access_sites,access_summary,contexts,start_access,site_vs_start,start_summary}.tsv'
+    tag "seed ${seed}"
+    // seed 1: the results (10_access); other seeds: only the summaries (seeds/seed_<n>)
+    publishDir "${params.outdir}", mode: 'copy', saveAs: { fn ->
+        seed == 1 ? "10_access/${fn}" : (fn in ['access_summary.tsv', 'start_summary.tsv'] ? "seeds/seed_${seed}/${fn}" : null)
+    }
     conda 'bioconda::viennarna=2.7.0'
 
     input:
     path fasta        // genome
     path genes        // gene_tss.tsv (step 15)
-    path windows      // usd_sites.tsv (step 16: sites, background windows, anti-SD duplexes)
+    tuple val(seed), path(windows)  // usd_sites.tsv of one seed (step 16: sites, background windows, anti-SD duplexes)
     path tested       // tested_genes.tsv (step 15: every gene tested, all genotypes)
     path context_awk  // bin/access_context.awk
     path summary_awk  // bin/access_summary.awk
@@ -19,11 +23,11 @@ process ACCESSIBILITY {
 
     output:
     path "access_sites.tsv",   emit: sites
-    path "access_summary.tsv", emit: summary
+    tuple val(seed), path("access_summary.tsv"), emit: summary
     path "contexts.tsv",       emit: contexts
     path "start_access.tsv",   emit: start
     path "site_vs_start.tsv",  emit: site_vs_start
-    path "start_summary.tsv",  emit: start_summary
+    tuple val(seed), path("start_summary.tsv"),  emit: start_summary
     tuple val("${task.process}"), val('viennarna'), eval("RNAplfold --version | grep -oE '[0-9]+(\\.[0-9]+)+' || true"), topic: versions
 
     script:
