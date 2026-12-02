@@ -1,15 +1,20 @@
 # mRNA context to fold for step 17 (accessibility of the sites with RNAplfold).
 #
 # Usage: awk -v flank=150 -v table=contexts.tsv \
-#            -f access_context.awk genome.fa gene_tss.tsv usd_sites.tsv > contexts.fa
+#            -v start_from=-20 \
+#            -f access_context.awk genome.fa gene_tss.tsv usd_sites.tsv [tested_genes.tsv] > contexts.fa
 #
 # Inputs:
 #   1. The genome (FASTA; one or more sequences, named as in the annotation).
 #   2. gene_tss.tsv (assign_tss.awk): chrom, strand, start codon, TSS distance.
 #   3. usd_sites.tsv (step 16): every site and background window, with its
 #      offsets (start, end) relative to the first base of the start codon.
+#   4. Optional: tested_genes.tsv (step 15, all genotypes): every gene tested
+#      for sites, with or without one. They are folded too, from at least
+#      `start_from` (first base of the start region), so that the start
+#      region of every tested gene can be compared.
 #
-# For every gene with a window, one sequence: from its TSS (the 5' end of the
+# For every gene with a window or tested, one sequence: from its TSS (the 5' end of the
 # mRNA; at most `flank` nt upstream of the farthest window, so a long or
 # polycistronic leader does not add distant structure) to `flank` nt into the
 # ORF. `flank` should be at least the RNAplfold window (-W): a window then
@@ -23,6 +28,7 @@ BEGIN {
     FS = OFS = "\t"
     if (flank == "") flank = 150
     if (table == "") table = "contexts.tsv"
+    if (start_from == "") start_from = -20
     comp["A"] = "U"; comp["C"] = "G"; comp["G"] = "C"; comp["T"] = "A"; comp["N"] = "N"
 }
 
@@ -46,13 +52,27 @@ FILENAME == ARGV[2] {
     next
 }
 
+# Fourth file (optional): genes tested in step 15
+ARGV[4] != "" && FILENAME == ARGV[4] {
+    if (FNR == 1) { for (i = 1; i <= NF; i++) tc[$i] = i; next }
+    # genes with windows keep their context (it already reaches start_from:
+    # `flank` nt upstream of the first window, or the TSS)
+    if ($tc["locus_tag"] in seen) next
+    if (!($tc["locus_tag"] in gchrom)) { missing_tested++; next }
+    add($tc["locus_tag"], start_from)
+    next
+}
+
 # Third file: windows of step 16
 FNR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
 
 {
     l = $col["locus_tag"]
     if (!(l in gchrom)) { missing++; next }
-    a = $col["start"] + 0
+    add(l, $col["start"] + 0)
+}
+
+function add(l, a) {
     if (!(l in lo) || a < lo[l]) lo[l] = a
     if (!(l in seen)) { seen[l] = 1; order[++ng] = l }
 }
@@ -94,4 +114,5 @@ END {
         print l, from, length(s) > table
     }
     if (missing) printf "windows of genes without a TSS, skipped: %d\n", missing > "/dev/stderr"
+    if (missing_tested) printf "tested genes without a TSS, skipped: %d\n", missing_tested > "/dev/stderr"
 }

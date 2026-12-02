@@ -56,6 +56,9 @@
 # permuted reads (all genes together) / uRBS called (rule_fdr_*).
 #
 # Output (stdout): one line per site. Summary (stderr): genotype<TAB>metric<TAB>value.
+# Genes tested (file `tested_file`, if given): genotype, locus_tag, gene,
+# utr_length, start_30S, sites (sites found in its 5'UTR, 0 for none). Step
+# 17 uses it to compare the start region of genes with and without sites.
 
 BEGIN {
     FS = OFS = "\t"
@@ -201,6 +204,7 @@ function call_sites(locus, emit, mode,    s30, lo, np, ns, i, j, t, x, h, inside
 }
 
 END {
+    if (tested_file != "") print "genotype", "locus_tag", "gene", "utr_length", "start_30S", "sites" > tested_file
     for (locus in utr) {
         n_tss++
         if (start["30S", locus] + 0 < min_start) continue
@@ -210,6 +214,8 @@ END {
         build(locus, "")
         call_sites(locus, 1, "")
         last_site[n_tested] = n_sites
+        if (tested_file != "")
+            print genotype, locus, gname[locus], utr[locus], start["30S", locus] + 0, n_sites - first_site[n_tested] + 1 > tested_file
     }
 
     # permutations: rule-level null calls, and the per-gene test of each site

@@ -40,6 +40,10 @@ jobs:
           test -f results/09_usd/usd_summary.tsv
           test -f results/10_access/access_sites.tsv
           test -f results/10_access/access_summary.tsv
+          test -f results/08_urbs/tested_genes.tsv
+          test -f results/10_access/start_access.tsv
+          test -f results/10_access/site_vs_start.tsv
+          test -f results/10_access/start_summary.tsv
           test -f results/11_motifs/motif_sets.tsv
           test -f results/11_motifs/motif_summary.tsv
           test -f results/reports/start_windows_summary.tsv
