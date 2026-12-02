@@ -230,6 +230,22 @@ report="$BASE/results/run_all_report.txt"
             }' OFS='\t' "$BASE/results/09_usd/usd_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
         echo
     fi
+    if [ -f "$BASE/results/10_access/access_summary.tsv" ]; then
+        echo "== Accessibility against matched background (10_access/access_summary.tsv)"
+        echo "   acc: mean P(unpaired) per base; open_gc: opening energy minus its G+C and length fit;"
+        echo "   total: anti-SD duplex + energy to open the paired bases (kcal/mol); medians; P: P(lower than background)"
+        printf 'genotype\tregion\tclass\tn\tacc\tacc_bg\tP_acc\tp\topen_gc\topen_gc_bg\tP_open_gc\tp\ttotal\ttotal_bg\tP_total\tp\n'
+        awk -F'\t' 'NR > 1 && $1 != "all" { k = $1 "\t" $2 "\t" $3; if (!(k in seen)) { seen[k] = 1; order[++n] = k }; v[k, $4] = $5 }
+            END {
+                for (i = 1; i <= n; i++) { k = order[i]
+                    if (k ~ /\tbackground$/) continue
+                    print k, v[k, "n_acc"], v[k, "median_acc"], v[k, "median_acc_background"], v[k, "P_lower_acc"],
+                          v[k, "mann_whitney_p_acc"], v[k, "median_dG_open_gc"], v[k, "median_dG_open_gc_background"],
+                          v[k, "P_lower_dG_open_gc"], v[k, "mann_whitney_p_dG_open_gc"], v[k, "median_dG_total"],
+                          v[k, "median_dG_total_background"], v[k, "P_lower_dG_total"], v[k, "mann_whitney_p_dG_total"] }
+            }' OFS='\t' "$BASE/results/10_access/access_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
+        echo
+    fi
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
 } > "$report"
