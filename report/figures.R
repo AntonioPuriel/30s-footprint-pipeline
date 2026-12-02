@@ -47,8 +47,10 @@ genotype_math   <- c(WT = "WT", rbfA = "Delta*italic(rbfA)", ksgA = "Delta*itali
 genotype_expr   <- parse(text = genotype_math)
 genotype_colour <- c(WT = "#4a5a22", rbfA = "#e09068", ksgA = "#7a7f86")   # olive, rust, grey
 genotype_line   <- c(WT = "solid", rbfA = "dashed", ksgA = "dotdash")
-# Sequential (magnitude): one olive ramp, light -> dark
-ramp <- c("#c9d3a8", "#a3b46f", "#7d8f45", "#5b6e2c", "#45551f", "#2e3a14")
+# Sequential (magnitude): light copper (few reads) -> olive -> dark olive (many).
+# Two hues, but lightness falls steadily (OKLab L 0.85 -> 0.35), so it reads as
+# one scale of magnitude, not as a diverging one.
+ramp <- c("#f3c3a5", "#e09068", "#b8804a", "#8a7d3c", "#5b6e2c", "#33401a")
 
 # Fonts: the TTF copies in report/fonts (SIL OFL 1.1) are registered for the
 # PNG files (ragg). The PDF device of R only sees fonts installed in the
@@ -169,21 +171,23 @@ ends <- ends[offset >= x_range[1] & offset <= x_range[2] & length >= y_range[1] 
 
 a2_plot <- function(d, facet) {
     ggplot(d[reads >= min_reads], aes(offset, length)) +
-        annotate("rect", xmin = -0.5, xmax = 2.5, ymin = -Inf, ymax = Inf, fill = palette_fp[["soft"]]) +
-        geom_vline(xintercept = 0, colour = palette_fp[["muted"]], linewidth = 0.3) +
-        geom_point(aes(size = reads, colour = reads), stroke = 0) +
+        geom_tile(aes(fill = reads), width = 1, height = 1) +
+        # start codon: positions 0 to +2, outlined above the tiles
+        geom_vline(xintercept = c(-0.5, 2.5), colour = palette_fp[["fg"]], linewidth = 0.25, linetype = "22") +
         facet +
-        scale_colour_gradientn(colours = ramp, trans = "log10", labels = label_comma(), name = "Reads",
-                               breaks = read_breaks) +
-        scale_size_area(max_size = 1.6, trans = "log10", labels = label_comma(), name = "Reads",
-                        breaks = read_breaks) +
-        guides(colour = guide_legend(), size = guide_legend()) +
-        scale_x_continuous(breaks = seq(x_range[1], x_range[2], 10), limits = x_range) +
-        scale_y_continuous(breaks = seq(15, y_range[2], 5), limits = y_range) +
+        scale_fill_gradientn(colours = ramp, trans = "log10", labels = label_comma(), name = "Reads",
+                             breaks = read_breaks) +
+        guides(fill = guide_colourbar(barheight = unit(40, "mm"), barwidth = unit(3, "mm"))) +
+        scale_x_continuous(breaks = seq(x_range[1], x_range[2], 10), limits = x_range + c(-0.5, 0.5),
+                           expand = expansion(0)) +
+        scale_y_continuous(breaks = seq(15, y_range[2], 5), limits = y_range + c(-0.5, 0.5),
+                           expand = expansion(0)) +
         labs(x = "Position of the read end relative to the start codon (nt; 0 = first base of the start codon)",
              y = "Footprint length (nt)") +
         theme_fp() +
-        theme(legend.position = "right")
+        theme(legend.position = "right", panel.grid.major = element_blank(),
+              panel.spacing = unit(5, "mm"),
+              panel.background = element_rect(fill = palette_fp[["surface"]], colour = palette_fp[["line"]]))
 }
 
 a2 <- a2_plot(ends[genotype == "WT"], facet_grid(end ~ subunit)) +
@@ -191,9 +195,11 @@ a2 <- a2_plot(ends[genotype == "WT"], facet_grid(end ~ subunit)) +
 a2_caption <- paste0(
     "A2. Metagene of footprint ends around annotated start codons, as in Sharma & Anand 2019, Fig. 4A-D: ",
     "5' ends (top) and 3' ends (bottom) of reads in the 30S and 70S fractions of the wild type, by footprint ",
-    "length. Point size and colour: reads summed over all CDS windows (", x_range[1], " to +", x_range[2],
-    " nt shown); only length x position cells with >= ", min_reads, " reads are drawn. Shaded band: the start ",
-    "codon (0 to +2). One library per fraction (n = 1). A read in two overlapping windows counts in both.")
+    "length. Colour: reads summed over all CDS windows, log scale (", x_range[1], " to +", x_range[2],
+    " nt shown); only length x position cells with >= ", min_reads, " reads are drawn. Dashed lines: the start ",
+    "codon (0 to +2). Few reads end between +1 and +2 (3' end at +1, 5' end at +2: the T|G of AUG): ",
+    "micrococcal nuclease rarely cuts 5' of G, so the white diagonals are a digestion bias, not missing data. ",
+    "One library per fraction (n = 1). A read in two overlapping windows counts in both.")
 save_figure(a2, "A2_metagene_WT", 180, 150, a2_caption)
 
 a2_all <- a2_plot(ends, facet_grid(end + subunit ~ genotype,
