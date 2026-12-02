@@ -14,7 +14,7 @@ Every figure states n = 1 per condition in its legend.
 |---|---|---|---|---|---|
 | A1 | Fig. 3C, D | Density of footprint lengths, 30S and 70S, one line per genotype | `04_footprint_qc/footprint_lengths.tsv` | plotting script only | **after the first run** |
 | A2 | Fig. 4A–D | Metagene: 5′ ends (A, B) and 3′ ends (C, D) of footprints relative to the start codon (P site on its first base), by footprint length; point size and colour = frequency; only lengths × positions with ≥ 100 reads | BAM (step 9) | plotting script: `07_start_windows/metagene_5p.tsv`, `metagene_3p.tsv` | **step 14 written** |
-| A3 | Fig. 5A | Initiator (tRNA-fMet: *metZ, metW, metV, metY*) vs elongator tRNA reads, RPM, 30S vs 70S, by genotype | step 8 alignments | step 8 throws its alignments away (`> /dev/null`) and names features by type and line only. Keep them, name each feature by its gene, count reads per feature (multimappers included, as in 30S-seq) | needs a change in step 8 |
+| A3 | Fig. 5A | Initiator (tRNA-fMet: *metZ, metW, metV, metY*) vs elongator tRNA reads, RPM, 30S vs 70S, by genotype | `02_rrna/ncrna_counts.tsv` | reads per ncRNA feature, named by gene; the `note` column tells initiator (`tRNA-initiator Met(CAU)`) from elongator tRNA-Met. Multimapped reads count once, on one copy (Bowtie2 default) | ready (step 8, 02/12/2026) |
 | A4 | Fig. 5C, D | Footprints along the plasmid AGG-*gfp* mRNA | — | sequence of pAGG-GFP-8R (not public, as far as we know). Optional | blocked |
 
 Figs. 1, 2, 6 and 7 of the NAR study are wet lab (reporters, kinetics, polysome profiles): not reproducible here.
@@ -57,7 +57,7 @@ C4 is the strongest validation figure: independent data and protocol, same biolo
 
 ## What the pipeline needs for these figures
 
-1. **Step 8 keeps its alignments and names features by gene** (A3, B1). Count reads per feature with multimappers. Small change.
+1. ~~**Step 8 keeps its alignments and names features by gene**~~ (written 02/12/2026: `02_rrna/ncrna_counts.tsv`, with ssrA added by gene name through `--remove_genes`). Gives A3 and the ncRNA part of B1.
 2. ~~**Step 14: per-read table** around annotated start codons~~ (written 02/12/2026: `modules/start_windows.nf`). Gives the per-read table, reads per gene and region, metagene and 2D tables (A2, B3, B4, B8, C1).
 3. **TSS and operon annotation** (B2, B3, step 15). EcoCyc needs a licence. Public alternatives: RegulonDB (TSS and operons) or dRNA-seq TSS maps of MG1655. Decide and record the source in `run_info.txt`.
 4. **30S-seq uRBS list** (C4): get Table 3 from the 30S-seq supplementary material.
