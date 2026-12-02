@@ -2,7 +2,7 @@
 
 Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S binding sites (uRBS). Built and run on public data (*E. coli* K-12 MG1655).
 
-> **Status (02/12/2026):** prototype. Steps 7–14 are written and tested by stub runs; steps 15–20 are planned.
+> **Status (02/12/2026):** prototype. Steps 7–16 are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (runs 680912 and 682436); steps 17–20 and the final report are planned.
 
 ## Workflow
 
@@ -63,7 +63,7 @@ flowchart TD
 
     S11 & S13 & S20 --> OUT[["results/<br/>reports, BAM, bigWig, candidates,<br/>run_info.txt, run_all_report.txt"]]
 
-    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15 done
+    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15,S16 done
     class S10,S17,S18,S19,S20 planned
     class G1,G2 gate
     class P1,P2,OUT data
@@ -98,7 +98,7 @@ From the NAR methods (TCP-seq adapted to *E. coli*). Cells carry the plasmid pAG
 | 7 Adapter | `TGGAATTCTCGGGTGCCAAGGAACTC` (cutadapt 1.5) | same adapter, confirmed in the reads by `run_all.sh` before the run |
 | 7 Length | footprints of 12–75 nt | `--min_length 12` |
 | 8 ncRNA | STAR against `rna_from_genomic.fna` (rRNA, tRNA, sRNA, other ncRNA) | Bowtie2 against the GFF features `rRNA,tRNA,ncRNA,tmRNA,SRP_RNA,RNase_P_RNA`, plus `ssrA` by gene name (`--remove_genes`: RefSeq annotates the tmRNA only as a gene) |
-| 9 Alignment | STAR end-to-end, no introns, ≤ 8 % mismatches, unique reads only | Bowtie2 end-to-end `--very-sensitive`, MAPQ ≥ 10. **To check:** alignment of 12–14 nt reads, shorter than the default seed |
+| 9 Alignment | STAR end-to-end, no introns, ≤ 8 % mismatches, unique reads only | Bowtie2 end-to-end `--very-sensitive`, MAPQ ≥ 10. Checked on Pyrene: 12–14 nt reads, shorter than the default seed, align |
 | 10 Deduplication | none (no UMIs in TruSeq Small RNA) | none; `--umi` stops the run until UMI handling is written |
 | 11 Lengths | 30S: one population at ~14 nt (most mapped 30S footprints 12–20 nt). 70S: ~15, 30 and 40 nt | lengths table and per-sample mode and median |
 | 12 Ends | metagene of 5′ and 3′ ends around start codons (P site on the first base of the start codon). The 30S 3′ end (leading edge) stays at the start codon; the 5′ end moves upstream with length | 5′, 3′ and full coverage, per strand |
@@ -108,7 +108,7 @@ Reads from the plasmid *gfp* mRNA do not map to the genome and are counted as un
 
 ### Limits of the dataset (always state them)
 
-1. **n = 1 per condition.** No biological replicates: no DESeq2, no IDR. The statistics of step 15 come from a window background model and the results are **exploratory**.
+1. **n = 1 per condition.** No biological replicates: no DESeq2, no IDR. The statistics of step 15 come from permutations within each gene and the results are **exploratory**.
 2. **No input mRNA.** No normalisation by expression. The uRBS rule uses only the 30S/Start and 30S/70S ratios, which is what the rule of the 30S-seq preprint asks for.
 3. **No UMIs** (TruSeq Small RNA). No deduplication; never deduplicate by position alone. PCR duplicates can inflate upstream peaks.
 4. **Short 30S footprints** (~14 nt): many map to several places in 4.6 Mb. Uniqueness filtering weighs heavily on the 30S signal.
@@ -134,7 +134,7 @@ With n = 1 this is a **hypothesis to generate candidates**, not a result.
 | 12 | Pileups and ends | 5′, 3′ and full coverage | the full pileup is kept, not only the 3′ end |
 | 13 | Tracks | bigWig (+ igv.js session, planned) | — |
 | 14 | Windows | reads around annotated start codons (−400 to +100): 5′ and 3′ offsets, regions FarUTR / PreStart / Start / ORF (30S-seq definitions), metagene and 2D tables | regions from the start codon only: the TSS comes in step 15 |
-| 15 | uRBS calling | 5′ region from the farthest confirmed RegulonDB TSS (≤ 400 nt), cut at an upstream CDS; peaks of 30S coverage from upstream reads (≥ 10 % of the Start reads), sites of 15–45 nt; uRBS = 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 (RPM, pseudocount 1) **and** ≥ 10 30S reads; empirical FDR: each site against 200 permutations of the upstream reads of its own gene (best null site of the UTR), Benjamini-Hochberg; `uRBS_fdr` = uRBS with q ≤ 0.05 under the position null | the preprint rule alone has an FDR of ~0.94 in WT (it measures 30S signal over the whole 5′UTR, not a site); the label null (30S/70S labels shuffled) has almost no power because 70S reads are sparse in 5′UTRs, so it is reported but not used; genes tested need ≥ 10 30S Start reads: far fewer in the shallow mutant libraries; no replicates |
+| 15 | uRBS calling | 5′ region from the farthest confirmed RegulonDB TSS (≤ 400 nt), cut at an upstream CDS; peaks of 30S coverage from upstream reads (≥ 10 % of the Start reads), sites of 15–45 nt; uRBS = 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 (RPM, pseudocount 1) **and** ≥ 10 30S reads; empirical FDR: each site against 200 permutations of the upstream reads of its own gene (best null site of the UTR), Benjamini-Hochberg; `uRBS_fdr` = uRBS with q ≤ 0.05 under the position null | the preprint rule alone has an FDR of ~0.93 in WT (it measures 30S signal over the whole 5′UTR, not a site); the label null (30S/70S labels shuffled) has almost no power because 70S reads are sparse in 5′UTRs, so it is reported but not used; genes tested need ≥ 10 30S Start reads: far fewer in the shallow mutant libraries; no replicates |
 | 15b | Genotype comparison | against `--urbs_reference` (WT). **Number:** the reference subsampled to the depth of each genotype (30S and 70S separately, 10 times) and called again. **Strength:** the reference `uRBS_fdr` sites, with their coordinates, counted in each genotype; site / Start (the rule's measure) and site / rest of the gene's start window (independent of the Start reads); Fisher per site, sign test over the sites with ≥ 10 reads of the other genotype | in the mutants the 30S share on the start codon drops (WT 11.6 %, ΔrbfA 9.3 %, ΔksgA 7.4 % of window reads), which inflates site / Start: compare both measures; no replicates, so per-site p-values are descriptive |
 | 16 | uSD / anti-SD | each site of step 15 (classes `uRBS_fdr`, `uRBS`, `site`) paired with the anti-SD (3′ end of the 16S rRNA, `GAUCACCUCCUUA`) with ViennaRNA RNAduplex; against 10 background windows per site of the same length and region from the tested 5′ regions, and against 20 shuffled copies of each window (`dG_excess` = dG − median dG of the copies: the composition control); Mann-Whitney per genotype, region and class | dG follows G+C: the shuffled copies are needed (in WT the FarUTR sites as a whole pair better than background only through composition); mononucleotide shuffles keep the G+C but not the dinucleotide stacks; a single anti-SD sequence |
 | 17 | Accessibility | RNAplfold | — |
@@ -222,13 +222,16 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 1. ~~Read the methods of the NAR study~~ (done 02/12/2026: see *Methods of the source study*).
 2. ~~Repository skeleton: `main.nf`, `nextflow.config`, `modules/`, `slurm/run_all.sh`, CI with stub runs~~ (done 02/12/2026: steps 7–9 and 11–13).
 3. ~~First launch on Pyrene: read inspection (adapter, lengths, UMIs) and steps 7–13 end to end with the 6 samples~~ (done 02/12/2026: TruSeq Small RNA adapter in 94–97 % of reads, no UMIs; 12–14 nt reads align).
-4. Steps 14–15 (uRBS calling): written 02/12/2026, TSS from RegulonDB; empirical FDR added the same day (local test, 200 permutations: 65 of 104 WT uRBS pass, 3 of 3 in ΔrbfA, 3 of 4 in ΔksgA). Genotype comparison (15b) added the same day (local test with the run 676810 tables): at matched depth WT would give 11–12 `uRBS_fdr` against 3 in ΔrbfA, and 14–21 against 3 in ΔksgA; the WT sites gain weight in ΔksgA on both measures (site / Start up in 24 of 34 sites, sign test p = 0.024; site / window up in 30 of 45, p = 0.036) and show no clear change in ΔrbfA. Positive controls: *focA* has too few reads in these data (8 in 30S WT) to be tested.
-5. Step 16 (uSD / anti-SD): written 02/12/2026 (local test, genome NC_000913.3 and the step 15 tables). In WT the 10 FarUTR `uRBS_fdr` sites pair with the anti-SD better than background (median dG −7.4 against −2.5 kcal/mol, p = 2·10⁻⁴), and part of it holds after the composition control (dG_excess −2.15 against +0.2, p = 0.035; rpsJ, ompF, gltB, aspS, rplJ); the FarUTR sites as a whole do not (p = 0.15 after the control). Needs `viennarna` in the Pyrene environment.
-6. Steps 17–20 and the full report.
+4. Steps 14–16 written and run on Pyrene (02/12/2026, runs 680912 and 682436, `run_all_report.txt`). Figures below are from that run; earlier local tests gave slightly different values (65 WT `uRBS_fdr`, other p-values), and the Pyrene run is the reference.
+   - **Depth.** After ncRNA removal, 2.06 M aligned 30S reads in WT against 130 k in ΔrbfA and 265 k in ΔksgA (70S: 1.67 M, 536 k, 386 k). Genes tested in step 15 (≥ 10 30S Start reads): 449 WT, 52 ΔrbfA, 76 ΔksgA.
+   - **Step 15 (uRBS).** WT: 105 uRBS by the rule in 86 genes (34 FarUTR, 71 PreStart), of which 66 pass the FDR (`uRBS_fdr`: 10 FarUTR, 56 PreStart). ΔrbfA: 3 uRBS, 3 `uRBS_fdr` (PreStart). ΔksgA: 4 uRBS, 3 `uRBS_fdr` (FarUTR). The rule alone has an FDR of 0.93 in WT. Positive controls: *focA* has too few reads in these data (8 in 30S WT) to be tested.
+   - **Step 15b (genotypes).** At matched depth WT gives 6–14 `uRBS_fdr` against 3 in ΔrbfA, and 12–24 against 3 in ΔksgA (10 subsamples each): fewer sites in the mutants is not only depth. The 66 WT sites in each mutant: in ΔksgA site / Start goes up in 24 of 35 sites (sign test p = 0.041) but site / window does not change (27 up of 47, p = 0.38), so the rise may come from the lower Start signal; in ΔrbfA site / window goes down in 24 of 35 (p = 0.041) and site / Start does not change (p = 0.48).
+   - **Step 16 (anti-SD).** In WT the `uRBS_fdr` sites pair with the anti-SD better than background: FarUTR (n = 10) median dG −7.4 against −2.5 kcal/mol (p = 2·10⁻⁴), PreStart (n = 56) −6.5 against −3.95 (p = 9·10⁻¹³). After the composition control the difference is small and not significant (dG_excess p = 0.093 and 0.075): most of the pairing follows G+C.
+5. Steps 17–20 and the full report.
 
 ## Open questions
 
-### What step 15 depends on (decide before writing it)
+### What step 15 depends on
 
 1. **Earlier steps.** Step 14 (start windows). Step 10: without UMIs, PCR duplicates inflate upstream peaks. Steps 11–12: which footprint end is used. In these data the 30S 3′ end (leading edge) stays at the start codon, which makes it the best candidate.
 2. **Coverage.** "30S ≥ Start" only makes sense in genes with a clear start peak. "30S/70S ≥ 5" becomes infinite where the 70S has no reads upstream. A pseudocount and a minimum number of 30S reads at the site are needed: with a pseudocount of 1, the threshold of 5 is met by 5 reads.
@@ -236,7 +239,7 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 4. **FDR background.** Done with permutations within each gene, which keep its coverage, its 5′UTR and its Start reads: the reads are moved uniformly in the 5′UTR (position null) or their 30S/70S labels are shuffled (label null). The uniform position null ignores sequence and mappability biases, so its FDR may still be optimistic.
 5. **Positive controls.** The *focA* uRBS was described with 30S-seq, a different protocol. Missing it here does not prove the pipeline wrong. A wider list of controls from the literature is needed.
 
-To decide: minimum coverage at the start peak, pseudocount and minimum 30S reads. Normalisation across genotypes and the FDR background are written (15b and the permutations of step 15).
+Set for now (to revisit): ≥ 10 30S Start reads per gene, pseudocount 1 and ≥ 10 30S reads per site. Normalisation across genotypes and the FDR background are written (15b and the permutations of step 15). Still open: the alignment filter, MAPQ ≥ 20 and ≥ 13 nt as in the 30S-seq preprint, or ≥ 12 nt as in the NAR study.
 
 ### Replicates and supporting data (ENA search, 02/12/2026)
 
