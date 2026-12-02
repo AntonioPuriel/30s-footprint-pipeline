@@ -1,5 +1,6 @@
 // Step 15: upstream 30S binding sites (uRBS), with the rule of the 30S-seq
 // preprint: 30S >= Start of the same mRNA and 30S/70S >= 5.
+// Empirical FDR of each site from permutations of the upstream reads.
 
 // 5' region of each gene from the transcription start sites (--tss_gff)
 process ASSIGN_TSS {
@@ -59,13 +60,14 @@ process CALL_URBS {
           -v min_ratio=${params.urbs_min_ratio} -v peak_fraction=${params.urbs_peak_fraction} \\
           -v site_min=${params.urbs_site_min} -v site_max=${params.urbs_site_max} \\
           -v pseudocount=${params.urbs_pseudocount} \\
+          -v permutations=${params.urbs_permutations} -v fdr_alpha=${params.urbs_fdr} -v seed=${params.urbs_seed} \\
           -f ${awk_script} ${genes} - \\
         > ${genotype}.urbs_sites.tsv 2> ${genotype}.urbs_metrics.tsv
     """
 
     stub:
     """
-    printf 'genotype\\tlocus_tag\\tgene\\tstrand\\tstart_codon\\ttss\\tutr_length\\tsite_start\\tsite_end\\tpeak\\tpeak_coverage\\treads_30S\\treads_70S\\tstart_30S\\trpm_30S\\trpm_70S\\tratio_30S_70S\\tratio_site_start\\tregion\\tuRBS\\n' > ${genotype}.urbs_sites.tsv
+    printf 'genotype\\tlocus_tag\\tgene\\tstrand\\tstart_codon\\ttss\\tutr_length\\tsite_start\\tsite_end\\tpeak\\tpeak_coverage\\treads_30S\\treads_70S\\tstart_30S\\trpm_30S\\trpm_70S\\tratio_30S_70S\\tratio_site_start\\tregion\\tuRBS\\tp_position\\tq_position\\tp_label\\tq_label\\tuRBS_fdr\\n' > ${genotype}.urbs_sites.tsv
     printf '%s\\turbs\\t0\\n' ${genotype} > ${genotype}.urbs_metrics.tsv
     """
 }
