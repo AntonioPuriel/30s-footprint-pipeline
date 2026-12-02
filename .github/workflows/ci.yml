@@ -36,6 +36,8 @@ jobs:
           test -f results/08_urbs/genotypes/rarefaction.tsv
           test -f results/08_urbs/genotypes/site_comparison.tsv
           test -f results/reports/genotype_comparison.tsv
+          test -f results/09_usd/usd_sites.tsv
+          test -f results/09_usd/usd_summary.tsv
           test -f results/reports/start_windows_summary.tsv
       - name: Launcher script parses
         run: bash -n slurm/run_all.sh

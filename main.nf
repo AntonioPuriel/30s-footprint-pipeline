@@ -18,6 +18,7 @@ include { PILEUP                                  } from './modules/pileup'
 include { BIGWIG                                  } from './modules/bigwig'
 include { START_WINDOWS; READ_TABLE               } from './modules/start_windows'
 include { ASSIGN_TSS; CALL_URBS; RAREFY_URBS; COMPARE_SITES } from './modules/urbs'
+include { USD_PAIRING                             } from './modules/usd'
 
 workflow {
 
@@ -128,9 +129,15 @@ workflow {
                 tuple(genotype, tables[i30], n[i30], tables[i70], n[i70])
             }
         CALL_URBS(pairs, ASSIGN_TSS.out.genes, file("${projectDir}/bin/call_urbs.awk", checkIfExists: true))
-        CALL_URBS.out.sites
+        urbs_sites = CALL_URBS.out.sites
             .collectFile(name: 'urbs_sites.tsv', keepHeader: true, skip: 1, sort: true,
                          storeDir: "${params.outdir}/08_urbs")
+
+        // ---- Step 16: pairing of the sites with the anti-SD ----
+        USD_PAIRING(fasta, ASSIGN_TSS.out.genes, urbs_sites,
+                    file("${projectDir}/bin/usd_windows.awk", checkIfExists: true),
+                    file("${projectDir}/bin/usd_shuffle.awk", checkIfExists: true),
+                    file("${projectDir}/bin/usd_summary.awk", checkIfExists: true))
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
                          sort: true, seed: "genotype\tmetric\tvalue\n")
