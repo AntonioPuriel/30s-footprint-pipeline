@@ -1,0 +1,184 @@
+#!/bin/bash
+#SBATCH --job-name=footprint
+#SBATCH --partition=standard
+#SBATCH --account=uppa
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=4000M
+#SBATCH --time=24:00:00
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --output=run_all-%j.out
+#SBATCH --error=run_all-%j.err
+
+# One launch for everything on Pyrene: download the data and the reference,
+# inspect the reads, check the environment, run (or resume) the pipeline and
+# write a short report.
+#
+# Layout of the project folder (BASE):
+#   repo/             git clone of this repository
+#   run_params.yaml   parameters of the run (created on the first launch)
+#   data/             FASTQ, reference and read inspection
+#   results/          pipeline output, run_all_report.txt
+#   work/             Nextflow work directory
+#
+# Launch from BASE:
+#   cd /work/$USER/30s-footprint-pipeline
+#   sbatch --mail-user=<your address> repo/slurm/run_all.sh
+#
+# The first launch stops after the read inspection if run_params.yaml has no
+# adapter: read data/read_inspection.txt, fill it in and launch again.
+
+set +eu
+. /etc/profile.d/modules.sh
+module load git/2.19.2 bioconda-tools/3
+source activate "$HOME/envs/nextflow"
+set -euo pipefail
+
+BASE="${SLURM_SUBMIT_DIR:-$PWD}"
+REPO="$BASE/repo"
+DATA="$BASE/data"
+ENV="$HOME/envs/footprint"
+QUOTA_WARN_GB=900          # hidden quota of ~1 TB on /work/$USER
+PROJECT_MAX_GB=30          # planned ceiling for this project
+export NXF_OPTS='-Xms512m -Xmx3g'
+
+REFERENCE_URL=https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2
+REFERENCE=GCF_000005845.2_ASM584v2
+
+cd "$BASE"
+echo "== $(date '+%F %T') run_all.sh, job ${SLURM_JOB_ID:-local}, in $BASE"
+echo "repository: $(cd "$REPO" && git rev-parse --short HEAD) ($(cd "$REPO" && git rev-parse --abbrev-ref HEAD))"
+
+# ---- Disk ----
+used=$(du -s --block-size=1G /work/$USER | cut -f1)
+project=$(du -s --block-size=1G "$BASE" | cut -f1)
+echo "disk: /work/$USER ${used} GB, this project ${project} GB"
+if [ "$used" -ge "$QUOTA_WARN_GB" ]; then
+    echo "STOP: /work/$USER uses ${used} GB, close to the ~1 TB quota" >&2
+    exit 1
+fi
+if [ "$project" -ge "$PROJECT_MAX_GB" ]; then
+    echo "WARNING: the project uses ${project} GB, above the planned ${PROJECT_MAX_GB} GB (clean work/ when the run is done)" >&2
+fi
+
+# ---- Environment ----
+for tool in cutadapt bowtie2 samtools bedtools bedGraphToBigWig; do
+    if [ ! -x "$ENV/bin/$tool" ]; then
+        echo "STOP: $tool missing from $ENV. Create the environment as written in conf/pyrene.config" >&2
+        exit 1
+    fi
+done
+echo "environment $ENV: cutadapt $("$ENV/bin/cutadapt" --version), $("$ENV/bin/bowtie2" --version 2>&1 | awk 'NR == 1 { print $NF }'), samtools $("$ENV/bin/samtools" --version | awk 'NR == 1 { print $2 }'), $("$ENV/bin/bedtools" --version)"
+
+# ---- Data: FASTQ from ENA, checked against their md5 ----
+mkdir -p "$DATA/fastq" "$DATA/reference"
+samplesheet="$DATA/samplesheet.csv"
+echo "sample,fastq,subunit,genotype" > "$samplesheet"
+tail -n +2 "$REPO/assets/runs.tsv" | while IFS=$'\t' read -r run sample subunit genotype url md5; do
+    fq="$DATA/fastq/$run.fastq.gz"
+    if [ ! -s "$fq" ] || [ "$(md5sum "$fq" | cut -d' ' -f1)" != "$md5" ]; then
+        echo "downloading $run ($sample)"
+        curl -fsSL --retry 3 -o "$fq" "$url"
+        if [ "$(md5sum "$fq" | cut -d' ' -f1)" != "$md5" ]; then
+            echo "STOP: md5 of $fq does not match ENA" >&2
+            exit 1
+        fi
+    fi
+    echo "$sample,$fq,$subunit,$genotype" >> "$samplesheet"
+done
+
+# ---- Reference: E. coli K-12 MG1655, RefSeq ----
+fasta="$DATA/reference/$REFERENCE.fna"
+gff="$DATA/reference/$REFERENCE.gff"
+if [ ! -s "$fasta" ] || [ ! -s "$gff" ]; then
+    echo "downloading the reference $REFERENCE"
+    (
+        cd "$DATA/reference"
+        curl -fsSL --retry 3 -O "$REFERENCE_URL/md5checksums.txt"
+        for ext in genomic.fna.gz genomic.gff.gz; do
+            curl -fsSL --retry 3 -O "$REFERENCE_URL/${REFERENCE}_$ext"
+            grep "${REFERENCE}_$ext\$" md5checksums.txt | sed 's#\./##' | md5sum -c -
+        done
+        gunzip -c "${REFERENCE}_genomic.fna.gz" > "$REFERENCE.fna"
+        gunzip -c "${REFERENCE}_genomic.gff.gz" > "$REFERENCE.gff"
+    )
+fi
+
+# ---- Read inspection: adapter, read lengths and random bases at the ends ----
+# 50,000 reads per library. pipefail is off here: awk stops reading early.
+inspection="$DATA/read_inspection.txt"
+if [ ! -s "$inspection" ]; then
+    set +o pipefail
+    {
+        echo "Read inspection, first 50,000 reads of each library ($(date '+%F'))"
+        echo "Known adapters, % of reads that contain the first 12 nt:"
+        echo "  TruSeq/NEBNext AGATCGGAAGAG | small RNA TGGAATTCTCGG | Ingolia linker CTGTAGGCACCA | Nextera CTGTCTCTTATA | polyA AAAAAAAAAAAA"
+        for fq in "$DATA"/fastq/*.fastq.gz; do
+            echo
+            echo "== $(basename "$fq")"
+            zcat "$fq" | awk 'NR % 4 == 2 { print } NR >= 200000 { exit }' > "$DATA/.sample_reads.txt"
+            awk '{ n[length($0)]++ } END { printf "read lengths:"; for (l in n) printf " %s:%d", l, n[l]; print "" }' "$DATA/.sample_reads.txt"
+            for a in AGATCGGAAGAG TGGAATTCTCGG CTGTAGGCACCA CTGTCTCTTATA AAAAAAAAAAAA; do
+                awk -v a="$a" 'index($0, a) { h++ } END { printf "  %s %.1f%%\n", a, 100 * h / NR }' "$DATA/.sample_reads.txt"
+            done
+            echo "most frequent 12-mers starting at position 20-50 (adapter or linker candidates):"
+            awk '{ for (i = 21; i <= 51 && i + 11 <= length($0); i += 3) k[substr($0, i, 12)]++ }
+                 END { for (s in k) print k[s], s }' "$DATA/.sample_reads.txt" | sort -k1,1nr | awk 'NR <= 8 { print "  " $0 }'
+            echo "base composition of the first 8 positions (random bases or UMIs look flat):"
+            awk '{ for (i = 1; i <= 8; i++) c[i, substr($0, i, 1)]++ }
+                 END { for (i = 1; i <= 8; i++) printf "  pos %d  A %.2f C %.2f G %.2f T %.2f\n", i, c[i,"A"]/NR, c[i,"C"]/NR, c[i,"G"]/NR, c[i,"T"]/NR }' "$DATA/.sample_reads.txt"
+        done
+        rm -f "$DATA/.sample_reads.txt"
+    } > "$inspection"
+    set -o pipefail
+fi
+echo "read inspection: $inspection"
+
+# ---- Parameters of the run ----
+if [ ! -s "$BASE/run_params.yaml" ]; then
+    cat > "$BASE/run_params.yaml" <<'YAML'
+# Parameters of the run, passed to Nextflow with -params-file.
+# Fill in the adapter after reading data/read_inspection.txt.
+# NAR 2019 methods (TruSeq Small RNA kit): TGGAATTCTCGGGTGCCAAGGAACTC
+adapter: null
+trim_5p: 0
+min_length: 12
+remove_biotypes: rRNA,tRNA,ncRNA,tmRNA,SRP_RNA,RNase_P_RNA
+min_mapq: 10
+YAML
+fi
+if grep -qE '^adapter: *(null)?$' "$BASE/run_params.yaml"; then
+    echo "STOP: no adapter in $BASE/run_params.yaml. Read $inspection, fill it in and launch again."
+    cat "$inspection"
+    exit 0
+fi
+
+# ---- Pipeline ----
+mkdir -p "$BASE/results/pipeline_info"
+nextflow run "$REPO" \
+    -profile pyrene \
+    -resume \
+    -work-dir "$BASE/work" \
+    -params-file "$BASE/run_params.yaml" \
+    -with-report "$BASE/results/pipeline_info/execution_report_${SLURM_JOB_ID:-local}.html" \
+    -with-trace "$BASE/results/pipeline_info/execution_trace_${SLURM_JOB_ID:-local}.txt" \
+    --input "$samplesheet" \
+    --genome_fasta "$fasta" \
+    --genome_gff "$gff" \
+    --outdir "$BASE/results"
+
+# ---- Short report, to download with FileZilla ----
+report="$BASE/results/run_all_report.txt"
+{
+    echo "30s-footprint-pipeline, job ${SLURM_JOB_ID:-local}, $(date '+%F %T')"
+    echo "repository: $(cd "$REPO" && git rev-parse --short HEAD)"
+    echo
+    echo "== Reads kept at each step (reports/read_summary.tsv)"
+    cat "$BASE/results/reports/read_summary.tsv"
+    echo
+    echo "== Footprint lengths"
+    cat "$BASE/results/04_footprint_qc/footprint_lengths_report.txt"
+    echo
+    echo "== Disk"
+    du -sh "$BASE/results" "$BASE/work"
+} > "$report"
+cat "$report"

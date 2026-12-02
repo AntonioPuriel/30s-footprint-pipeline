@@ -1,0 +1,243 @@
+# 30s-footprint-pipeline
+
+Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S binding sites (uRBS). Built and run on public data (*E. coli* K-12 MG1655).
+
+> **Status (02/12/2026):** prototype. Steps 7–13 are written and tested by stub runs; steps 14–20 are planned.
+
+## Workflow
+
+Solid boxes are implemented; dashed boxes are planned. Step numbers follow the workflow design (steps 1–6 are wet lab).
+
+```mermaid
+flowchart TD
+    classDef done fill:#d8ecd8,stroke:#2e7d32,color:#1b3d1b
+    classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray: 5 4,color:#444
+    classDef gate fill:#fff3cd,stroke:#b8860b,color:#5a4500
+    classDef data fill:#e3ecf7,stroke:#3b6aa0,color:#1d3557
+
+    subgraph PRE["slurm/run_all.sh: one launch on Pyrene"]
+        direction TB
+        P0["Disk quota and<br/>environment checks"]
+        P1[("6 FASTQ from ENA<br/>md5 checked")]
+        P2[("RefSeq GCF_000005845.2<br/>genome + GFF, md5 checked")]
+        P3["Read inspection<br/>adapters, lengths, 5' bases"]
+        G1{"Adapter set in<br/>run_params.yaml?"}
+        P0 --> P1 --> P3
+        P0 --> P2
+        P3 --> G1
+    end
+
+    G1 -- "no: stop and report" --> STOP(["Read data/read_inspection.txt,<br/>fill in the adapter, relaunch"])
+
+    subgraph PIPE["main.nf"]
+        direction TB
+        REF["Reference<br/>chrom sizes, ncRNA set, Bowtie2 indexes"]
+        S7["7 · Trimming<br/>cutadapt, Q20, ≥ 12 nt"]
+        S8["8 · ncRNA removal<br/>Bowtie2 vs rRNA, tRNA, ncRNA"]
+        S9["9 · Alignment<br/>Bowtie2 end-to-end, MAPQ ≥ 10"]
+        G2{"10 · UMIs?"}
+        S10["10 · Deduplication<br/>umi_tools"]
+        S11["11 · Footprint QC<br/>length distributions"]
+        S12["12 · Pileups<br/>5', 3' and coverage per strand"]
+        S13["13 · Tracks<br/>bigWig for IGV"]
+        S14["14 · Windows<br/>around annotated start codons"]
+        S15["15 · uRBS calling<br/>30S ≥ Start and 30S/70S ≥ 5<br/>empirical FDR"]
+        S16["16 · uSD / anti-SD<br/>RNAduplex"]
+        S17["17 · Accessibility<br/>RNAplfold"]
+        S18["18 · Motifs<br/>STREME / MEME"]
+        S19["19 · Structure families<br/>Infernal, CMfinder"]
+        S20["20 · Prioritisation<br/>scored candidate table, WT vs mutants"]
+
+        REF --> S8 & S9
+        S7 --> S8 --> S9 --> G2
+        G2 -- "no: skip, never by position" --> S11
+        G2 -- yes --> S10 --> S11
+        S9 --> S12 --> S13
+        S12 --> S14 --> S15
+        S15 --> S16 & S17 & S18 & S19
+        S16 & S17 & S18 & S19 --> S20
+    end
+
+    G1 -- yes --> S7
+    P2 --> REF
+
+    S11 & S13 & S20 --> OUT[["results/<br/>reports, BAM, bigWig, candidates,<br/>run_info.txt, run_all_report.txt"]]
+
+    class P0,P3,REF,S7,S8,S9,S11,S12,S13 done
+    class S10,S14,S15,S16,S17,S18,S19,S20 planned
+    class G1,G2 gate
+    class P1,P2,OUT data
+```
+
+## Data
+
+**GSE122870 = BioProject PRJNA506724**: Sharma & Anand, *Nucleic Acids Res* 2019, "Ribosome assembly defects subvert initiation Factor3 mediated scrutiny of bona fide start signal" (PMID 31586395, PMC6868393, doi 10.1093/nar/gkz825).
+
+| Sample | GSM | SRR | Reads |
+|---|---|---|---|
+| 30S_RPF_Wt | GSM3487541 | SRR8239838 | 12.3 M |
+| 30S_RPF_ΔrbfA | GSM3487542 | SRR8239839 | 11.4 M |
+| 30S_RPF_ΔksgA | GSM3487543 | SRR8239840 | 10.1 M |
+| 70S_RPF_Wt | GSM3487544 | SRR8239841 | 11.6 M |
+| 70S_RPF_ΔrbfA | GSM3487545 | SRR8239842 | 15.8 M |
+| 70S_RPF_ΔksgA | GSM3487546 | SRR8239843 | 7.3 M |
+
+NextSeq 500, single-end 75 nt, about 1.5 GB of compressed FASTQ. URLs and md5 sums in `assets/runs.tsv`. Metadata from the ENA portal API and NCBI E-utilities (the GEO website blocks automated requests with a reCAPTCHA).
+
+**Reference:** RefSeq GCF_000005845.2 (NC_000913.3) genome and GFF3, the same assembly as the NAR study.
+
+**Excluded:** GSE69782 (PMID 27460773): in vitro selection with randomised libraries (N20U, N8M…), not mappable to the genome.
+
+### Methods of the source study, and how this pipeline follows them
+
+From the NAR methods (TCP-seq adapted to *E. coli*). Cells carry the plasmid pAGG-GFP-8R (arabinose-induced). They are grown in LB at 25 °C to OD600 0.4 and cross-linked with formaldehyde. Lysates are digested with MNase and the 30S and 70S fractions are separated on sucrose gradients. Footprints of 10–80 nt are size-selected, and libraries are made with the TruSeq Small RNA kit (15 PCR cycles).
+
+| Step | NAR 2019 | This pipeline |
+|---|---|---|
+| 7 Quality | FASTX `fastq_quality_trimmer`, Phred 20 | cutadapt `--quality-cutoff 20` |
+| 7 Adapter | `TGGAATTCTCGGGTGCCAAGGAACTC` (cutadapt 1.5) | same adapter, confirmed in the reads by `run_all.sh` before the run |
+| 7 Length | footprints of 12–75 nt | `--min_length 12` |
+| 8 ncRNA | STAR against `rna_from_genomic.fna` (rRNA, tRNA, sRNA, other ncRNA) | Bowtie2 against the GFF features `rRNA,tRNA,ncRNA,tmRNA,SRP_RNA,RNase_P_RNA` |
+| 9 Alignment | STAR end-to-end, no introns, ≤ 8 % mismatches, unique reads only | Bowtie2 end-to-end `--very-sensitive`, MAPQ ≥ 10. **To check:** alignment of 12–14 nt reads, shorter than the default seed |
+| 10 Deduplication | none (no UMIs in TruSeq Small RNA) | none; `--umi` stops the run until UMI handling is written |
+| 11 Lengths | 30S: one population at ~14 nt (most mapped 30S footprints 12–20 nt). 70S: ~15, 30 and 40 nt | lengths table and per-sample mode and median |
+| 12 Ends | metagene of 5′ and 3′ ends around start codons (P site on the first base of the start codon). The 30S 3′ end (leading edge) stays at the start codon; the 5′ end moves upstream with length | 5′, 3′ and full coverage, per strand |
+| Strand | TruSeq Small RNA: the read has the sense of the RNA | strand-specific pileups, as read |
+
+Reads from the plasmid *gfp* mRNA do not map to the genome and are counted as unaligned.
+
+### Limits of the dataset (always state them)
+
+1. **n = 1 per condition.** No biological replicates: no DESeq2, no IDR. The statistics of step 15 come from a window background model and the results are **exploratory**.
+2. **No input mRNA.** No normalisation by expression. The uRBS rule uses only the 30S/Start and 30S/70S ratios, which is what the rule of the 30S-seq preprint asks for.
+3. **No UMIs** (TruSeq Small RNA). No deduplication; never deduplicate by position alone. PCR duplicates can inflate upstream peaks.
+4. **Short 30S footprints** (~14 nt): many map to several places in 4.6 Mb. Uniqueness filtering weighs heavily on the 30S signal.
+5. **MNase** cuts preferentially at A/U: footprint ends are imprecise.
+6. In the mutants the "30S" fraction includes pre-30S particles.
+7. Protocol, kit and read length differ from 30S-seq: **do not compare** counts or footprint lengths with the preprint.
+
+## Question
+
+With a misassembled 30S (ΔrbfA, ΔksgA), do the number, position or strength of 30S binding sites upstream of the start codon (uRBS) change compared with WT? The NAR study looks at start codon recognition; upstream sites are left open.
+
+With n = 1 this is a **hypothesis to generate candidates**, not a result.
+
+## Steps in scope (7–20)
+
+| Step | What | Tool | Note for these data |
+|---|---|---|---|
+| 7 | Adapter and quality trimming | cutadapt | single-end; adapter from the NAR methods, confirmed in the reads |
+| 8 | ncRNA removal | Bowtie2 | % of ncRNA reads recorded per sample |
+| 9 | Alignment | Bowtie2 end-to-end, reads ≥ 12 nt | check short reads align |
+| 10 | Deduplication | umi_tools | **skipped**: no UMIs |
+| 11 | Footprint QC | length distributions, 30S vs 70S | 30S ~14 nt, 70S ~15/30/40 nt |
+| 12 | Pileups and ends | 5′, 3′ and full coverage | the full pileup is kept, not only the 3′ end |
+| 13 | Tracks | bigWig (+ igv.js session, planned) | — |
+| 14 | Windows | around annotated start codons | — |
+| 15 | uRBS calling | 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 | empirical FDR with random windows; no replicates |
+| 16 | uSD / anti-SD | hybridisation with the anti-SD (ViennaRNA RNAduplex) | — |
+| 17 | Accessibility | RNAplfold | — |
+| 18 | Motifs | STREME / MEME | composition-matched background |
+| 19 | Structure / families | Infernal, CMfinder | optional in the prototype |
+| 20 | Prioritisation | scored candidate table | WT vs mutants as an extra column |
+
+Out of scope: steps 1–6 (wet lab), 21 (wet-lab validation), 22 (interactive viewer, later) and 23 (interpretable model).
+
+## Usage
+
+### On Pyrene (SLURM)
+
+```bash
+# once: the environment (command in conf/pyrene.config) and the clone
+cd /work/$USER/30s-footprint-pipeline
+git clone https://github.com/AntonioPuriel/30s-footprint-pipeline.git repo
+
+# every launch
+sbatch --mail-user=<address> repo/slurm/run_all.sh
+```
+
+The first launch downloads the data and the reference, writes `data/read_inspection.txt` and stops. Fill in `adapter` in `run_params.yaml` and launch again. The next launches resume (`-resume`) and end with `results/run_all_report.txt`.
+
+### Elsewhere
+
+```bash
+nextflow run AntonioPuriel/30s-footprint-pipeline -profile docker \
+    --input samplesheet.csv --genome_fasta genome.fna --genome_gff genome.gff \
+    --adapter TGGAATTCTCGGGTGCCAAGGAACTC
+```
+
+Samplesheet columns: `sample,fastq,subunit,genotype` (subunit: `30S` or `70S`). The `docker` and `singularity` profiles build containers from each process's conda packages with Wave.
+
+### Test
+
+```bash
+nextflow run . -profile test -stub-run
+```
+
+### Outputs
+
+| Folder | Content |
+|---|---|
+| `00_reference/` | chromosome sizes, removed ncRNA set, `reference_report.txt` |
+| `01_trimming/` | cutadapt reports |
+| `02_rrna/` | ncRNA removal reports |
+| `03_alignment/` | final BAM + index, alignment reports |
+| `04_footprint_qc/` | `footprint_lengths.tsv`, `footprint_lengths_report.txt` |
+| `05_pileup/` | bedGraph: 5′, 3′ and coverage, per strand |
+| `06_tracks/` | bigWig |
+| `reports/` | `read_summary.tsv`: reads kept at each step |
+| `pipeline_info/` | `software_versions.tsv`, execution report and trace |
+| `run_info.txt` | pipeline version, reference, parameters |
+
+## Design rules
+
+- **Nextflow DSL2**, same style as `mag-pipeline`: Docker, Singularity and SLURM profiles; CI with lint and stub runs on GitHub Actions.
+- **One launch on the cluster:** `slurm/run_all.sh` downloads the data, checks the environment, runs or resumes the pipeline and writes the report. No separate jobs per stage.
+- `#SBATCH --mail-type=BEGIN,END,FAIL` in every job.
+- Every stage writes a short `*_report.txt`, small enough to download with FileZilla.
+- `run_info.txt` with tool versions, reference and dates.
+- `standard` partition (2000 MB per CPU); retries go to `bigmem`. Small data: bigmem should not be needed.
+- Folder on Pyrene: `/work/$USER/30s-footprint-pipeline`, about 30 GB at most. No intermediate BAM files kept, only the final ones.
+- Final HTML report (R Markdown or Quarto) with the key figures: lengths, metagene around the start codon, IGV examples and the candidate table.
+
+## Roadmap
+
+Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/figures_plan.md).
+
+1. ~~Read the methods of the NAR study~~ (done 02/12/2026: see *Methods of the source study*).
+2. ~~Repository skeleton: `main.nf`, `nextflow.config`, `modules/`, `slurm/run_all.sh`, CI with stub runs~~ (done 02/12/2026: steps 7–9 and 11–13).
+3. First launch on Pyrene: read inspection (adapter, lengths, UMIs) and steps 7–13 end to end with the 6 samples. First report: QC and lengths. Check that 12–14 nt reads align.
+4. Steps 14–15 (uRBS calling). Check that known sites come out.
+5. Steps 16–20 and the full report.
+
+## Open questions
+
+### What step 15 depends on (decide before writing it)
+
+1. **Earlier steps.** Step 14 (start windows). Step 10: without UMIs, PCR duplicates inflate upstream peaks. Steps 11–12: which footprint end is used. In these data the 30S 3′ end (leading edge) stays at the start codon, which makes it the best candidate.
+2. **Coverage.** "30S ≥ Start" only makes sense in genes with a clear start peak. "30S/70S ≥ 5" becomes infinite where the 70S has no reads upstream. A pseudocount and a minimum number of 30S reads at the site are needed: with a pseudocount of 1, the threshold of 5 is met by 5 reads.
+3. **Normalisation.** Without input only library depth is available, and the global 30S/70S balance changes in ΔrbfA and ΔksgA. A fixed threshold is not comparable across genotypes. Proposal: normalise by the start peak of each gene and compare genotypes by ranks or percentiles within each sample.
+4. **FDR background.** Random windows matched by coverage and by position relative to the ORF. Otherwise the FDR is optimistic.
+5. **Positive controls.** The *focA* uRBS was described with 30S-seq, a different protocol. Missing it here does not prove the pipeline wrong. A wider list of controls from the literature is needed.
+
+To decide: minimum coverage at the start peak, pseudocount and minimum 30S reads, normalisation across genotypes, and how background windows are matched.
+
+### Replicates and supporting data (ENA search, 02/12/2026)
+
+Search by study title (`tax_tree(562)`; 30S, small subunit, initiation, ribosome profiling, Ribo-seq, footprint, retapamulin, Onc112, translation complex, ribosome): 85 studies. **No other in vivo 30S footprint dataset with replicates.** The search has gaps: PRJNA506724 itself did not come up with these terms. Tables: `docs/ena_search/ena_studies.tsv` (one study per line) and `docs/ena_search/ena_runs.tsv` (every run).
+
+Excluded: PRJNA286766 (= GSE69782, in vitro with randomised libraries) and PRJNA414663 (DMS probing of 30S rRNA, not mRNA footprints).
+
+Candidates, from ENA metadata (**read their methods before using them**):
+
+| Study | What | Replicates | Use |
+|---|---|---|---|
+| PRJNA789173 | INRI-seq (2022): initiation complexes in a cell-free system, *E. coli* K-12 | 5 untreated, ~20 M each | reproducibility of the start peak and of the rule, with real variance. In vitro |
+| PRJNA560549 | Saito 2020: initiation without SD–anti-SD pairing. Ribo-seq and Ribo-RET with MS2-tagged ribosomes, plus RNA-seq. MG1655 | 2–3 lysates | start sites, RNA-seq input, anti-SD control for step 16 |
+| PRJNA263742 | LepA (2014): Ribo-seq plus total RNA, BW25113 | 3 | 70S background with replicates and input |
+| PRJNA1126309 | Ribosome collisions (2024): Ribo-seq, MG1655, NextSeq | 2 | 70S background, same strain and platform |
+| PRJNA503765 / PRJNA509509 | Ribo-RET / Onc112 | n = 1 | list of real start sites |
+| PRJNA770675 | Kasugamycin (2022): Ribo-seq plus mRNA-seq, several doses | n = 1 per dose | RBS context; links to ΔksgA |
+| PRJNA649104 | S1 (2023): S1-dependent extended footprints | some in pairs | long footprints and upstream 30S binding |
+
+Plan: INRI-seq for initiation replicates, LepA and collisions for the 70S background, Saito 2020 for input and start sites in MG1655, and pseudo-replicates of our own data (each library split at random into two halves). Pseudo-replicates measure stability to sampling, not biological variability.

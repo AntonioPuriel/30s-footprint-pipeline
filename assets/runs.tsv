@@ -1,0 +1,7 @@
+run	sample	subunit	genotype	fastq_url	md5
+SRR8239838	30S_WT	30S	WT	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR823/008/SRR8239838/SRR8239838.fastq.gz	64af5d989ae107f9d11b0363376b6f2f
+SRR8239839	30S_rbfA	30S	rbfA	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR823/009/SRR8239839/SRR8239839.fastq.gz	9a4e1a57052681c0b6739428b4bff935
+SRR8239840	30S_ksgA	30S	ksgA	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR823/000/SRR8239840/SRR8239840.fastq.gz	58d5cc6892314e0ef39f2f912682212f
+SRR8239841	70S_WT	70S	WT	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR823/001/SRR8239841/SRR8239841.fastq.gz	1dc719571bbc6def144a7b228a6a8723
+SRR8239842	70S_rbfA	70S	rbfA	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR823/002/SRR8239842/SRR8239842.fastq.gz	625604db31a3dead11d6c5d1c232f2d2
+SRR8239843	70S_ksgA	70S	ksgA	https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR823/003/SRR8239843/SRR8239843.fastq.gz	ab55c3a21a50ac343df9fbea0de9518e

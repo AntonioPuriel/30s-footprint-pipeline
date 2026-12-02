@@ -1,0 +1,86 @@
+study_accession	secondary_study_accession	first_public	n_runs	library_strategy	study_title
+PRJNA148631	SRP009321	2012-01	8	RNA-Seq	Selective ribosome profiling reveals the co-translational chaperone action of trigger factor in vivo
+PRJNA205933	SRP023499	2013-07	20	RNA-Seq	High resolution view of bacteriophage lambda gene expression by ribosome profiling
+PRJNA243254	SRP040770	2014-08	24	RNA-Seq	Correcting Direct Effects of Ethanol on Translation and Transcription Machinery Confers Ethanol Tolerance in Bacteria [Ribosome_Profiling]
+PRJEB7301	ERP007009	2014-11	8	RNA-Seq	Genome-wide ribosome profiling to identify regulatory targets of small RNA RyhB in E.coli
+PRJNA271104	SRP051520	2015-03	15	OTHER	High Precision Analysis of Translational Pausing in Bacteria Lacking EFP by Ribosome Profiling
+PRJNA263197	SRP048681	2015-05	2	RNA-Seq	Genome-wide assessments of transcriptional pauses and errors by nascent transcript sequencing combined with RNase footprinting (RNET-seq)
+PRJNA255655	SRP044667	2015-06	34	RNA-Seq	Primer dependent transcription initiation in bacteria.
+PRJNA263742	SRP048921	2015-06	23	RNA-Seq,OTHER	The conserved GTPase LepA contributes mainly to translation initiation in Escherichia coli
+PRJNA269272	SRP050548	2015-06	2	OTHER	Ribosome profiling of E. coli K-12 MG1655 MOPS rich media with 0.2% glucose
+PRJEB12447	ERP013928	2016-01	7	WGS,RNA-Seq	SuhB associates with Nus factors to facilitate 30S ribosome biogenesis in Escherichia coli
+PRJNA295296	SRP063562	2016-01	5	RNA-Seq	Clarifying the translational pausing landscape in bacteria by ribosome profiling
+PRJNA286766	SRP059377	2016-07	39	miRNA-Seq	Deep sequencing reveals mRNA recruitment in translation initiation
+PRJNA318398	SRP073262	2016-09	9	RNA-Seq	Genome-wide transcriptome analyses of E. coli treated with ribosome-targeting antibiotics
+PRJNA338762	SRP081474	2016-10	9	OTHER	A ribosome profiling study of mRNA cleavage by the endonuclease RelE
+PRJNA375739	SRP100156	2017-02	4	RNA-Seq,OTHER	Differentiation of ncRNAs from small mRNAs in Escherichia coli O157:H7 EDL933 (EHEC) by combined RNAseq and RIBOseq – ryhB encodes the regulatory RNA RyhB and a peptide, RyhP
+PRJNA395712	SRP113660	2017-07	6	RNA-Seq,OTHER	Escherichia coli Transcriptome and Translatome
+PRJNA419767	SRP125610	2017-12	14	RNA-Seq	E. coli MazF does not create specialized ribosomes that translate leaderless mRNAs, but instead blocks rRNA maturation and ribosome biogenesis [RNA-seq]
+PRJNA419768	SRP125609	2017-12	3	OTHER	E. coli MazF does not create specialized ribosomes that translate leaderless mRNAs, but instead blocks rRNA maturation and ribosome biogenesis [Ribo-Seq]
+PRJNA419769	SRP125608	2017-12	2	OTHER	E. coli MazF does not create specialized ribosomes that translate leaderless mRNAs, but instead blocks rRNA maturation and ribosome biogenesis [5'OH-seq]
+PRJNA391480	SRP110169	2018-04	4	RNA-Seq	The RNA-binding protein Hfq is important for ribosome biogenesis and affects translation fidelity
+PRJNA407114	SRP117608	2018-04	3	OTHER	Ribosome maturation by YbeY stabilises Type III secretion system transcripts in enterohaemorrhagic E. coli
+PRJNA416905	SRP123462	2018-05	8	OTHER	Translation elongation factor 4 (LepA) contributes to tetracycline susceptibility by stalling elongating ribosomes
+PRJNA414663	SRP120221	2018-10	12	OTHER	Structural characterization of ribosome variants
+PRJNA488109	SRP158945	2019-02	10	OTHER	A systematically-revised ribosome profiling protocol for bacteria reveals translational pauses at single-codon resolution
+PRJNA489275	SRP159555	2019-02	8	RNA-Seq,OTHER	Assembly and functionality of the ribosome with tethered subunits
+PRJNA509509	SRP173310	2019-02	2	OTHER	Identifying small proteins by ribosome profiling with stalled initiation complexes
+PRJNA503765	SRP167803	2019-03	4	OTHER	Retapamulin-assisted Ribo-seq reveals the alternative bacterial proteome
+PRJNA528937	SRP189357	2019-04	9	ncRNA-Seq	Systematic detection of amino acid substitutions in proteome reveals a mechanistic basis of ribosome errors and selection for translation fidelity
+PRJNA528271	SRP188962	2019-06	4	RNA-Seq	The stringent response inhibits DNA replication initiation in E. coli by modulating supercoiling of oriC
+PRJNA553663	SRP214030	2019-07	9	OTHER	Single-molecule correlated chemical probing reveals large-scale structural communication in the ribosome and the mechanism of the antibiotic spectinomycin in living cells
+PRJNA541182	SRP195414	2019-09	1	OTHER	High-Throughput Single-Molecule R-loop Footprinting Reveals Principles of R-loop Formation
+PRJNA559809	SRP218086	2019-09	10	RNA-Seq	Laboratory Evolution Experiments Help Identify a Predominant Site of ?rnhA-dnaA Constitutive Stable DNA Replication Initiation
+PRJNA562391	SRP219779	2019-09	85	WGS	Laboratory Evolution Experiments Help Identify a Predominant Site of ?rnhA-dnaA Constitutive Stable DNA Replication Initiation
+PRJNA560549	SRP218568	2020-02	41	RNA-Seq,OTHER	Translational initiation in E. coli occurs at the correct sites genome-wide in the absence of mRNA-rRNA base-pairing
+PRJNA561076	SRP221914	2020-03	18	RNA-Seq	Dynamic insights on transcription initiation and RNA processing during bacterial adaptation
+PRJNA602158	SRP243070	2020-04	40	AMPLICON	In vitro ribosome synthesis and evolution through ribosome display
+PRJNA640006	SRP267640	2020-08	18	RNA-Seq	Genetic circuit characterization by inferring RNA polymerase movement and ribosome usage
+PRJNA659772	SRP279092	2020-08	13	OTHER	4U-DMS-MaP probing of nascent ribosomes
+PRJNA636967	SRP265779	2020-10	18	RNA-Seq,OTHER	RRF plays critical roles in ribosome homeostasis in E. coli but has little effect on translational coupling
+PRJNA236556	SRP035861	2021-01	4	RNA-Seq	In vivo organization of bacterial transcription initiation complexes at a genome-scale [TSS-seq]
+PRJNA236560	SRP035858	2021-01	12	ChIP-Seq	In vivo organization of bacterial transcription initiation complexes at a genome-scale [ChIP-exo]
+PRJNA236561	SRP035859	2021-01	4	ChIP-Seq	In vivo organization of bacterial transcription initiation complexes at a genome-scale [ChIP-seq]
+PRJNA236562	SRP035860	2021-01	2	RNA-Seq	In vivo organization of bacterial transcription initiation complexes at a genome-scale [RNA-seq]
+PRJNA432322	SRP131851	2021-01	8	RNA-Seq,OTHER	Potassium tellurite exerts its toxicity on ribosome in Escherichia coli
+PRJNA637897	SRP266332	2021-01	14	OTHER	Nascent chain interactions of proximal ribosomes drive homo-oligomer assembly
+PRJNA607566	SRP250036	2021-04	3	RNA-Seq	Estimation of peptide elongation times from ribosome profiling spectra
+PRJNA695008	SRP303381	2021-08	12	RNA-Seq,OTHER	Loss of N1-Methylation of G37 in tRNA Induces Ribosome Stalling and Reprograms Gene Expression
+PRJNA673802	SRP290798	2021-11	7	ncRNA-Seq,OTHER	Bacterial ribosome pause sites surveyed by an integration of ribosome profiling and nascent chain profiling
+PRJNA734449	SRP322286	2021-11	22	WGS	Essential role for an isoform of Escherichia coli translation initiation factor IF2 in repair of two-ended DNA double-strand breaks
+PRJNA748395	SRP329127	2021-11	2	OTHER	Bacterial ribosome pause sites surveyed by an integration of ribosome profiling and nascent chain profiling II
+PRJNA764085	SRP337604	2021-12	4	OTHER	Nascent polypeptide within the exit tunnel stabilizes the ribosome to counteract risky translation
+PRJNA718578	SRP314442	2022-01	30	RNA-Seq	MASTER analysis of primer dependent initiation in E. coli
+PRJNA749746	SRP329903	2022-02	4	RNA-Seq	Regulatory perturbations of ribosome allocation in bacteria reshape the growth proteome with a trade-off in adaptation capacity
+PRJNA770675	SRP341055	2022-02	6	OTHER	The context of the ribosome binding site in mRNAs defines specificity of action of kasugamycin, an inhibitor of translation initiation
+PRJNA543873	SRP198989	2022-05	3	RNA-Seq,OTHER	RiboReport - Benchmarking ribosome profiling based identification of open reading frames in bacteria.
+PRJNA769692	SRP340530	2022-05	32	OTHER	Ribosome profiling reveals multiple roles of SecA in cotranslational protein export
+PRJNA789173	SRP351320	2022-05	26	OTHER	INRI-seq enables global cell-free analysis of translation initiation and off-target effects of antisense inhibitors
+PRJNA842492	SRP377134	2022-05	16	WGS	Role for DNA exonuclease V resection activity of RecBCD in control of aberrant chromosomal replication initiation in Escherichia coli
+PRJNA554781	SRP214776	2022-07	376	OTHER	High throughput ribosome profiling of E. coli expressing a library of heterologous proteins
+PRJNA598453	SRP239234	2022-08	20	OTHER	A novel mechanism of bacteria to adapt to nutrient deprivation via the ribosome silencing factor RsfS (reference number: NMICROBIOL-19112987)
+PRJNA744552	SRP327406	2022-08	4	OTHER	Ribosome collisions in bacteria promote ribosome rescue by triggering mRNA cleavage by SmrB
+PRJNA642850	SRP269220	2023-03	38	OTHER	RNA degradation analysis reveals ribosome dynamics in complex microbiome samples
+PRJDB12336	DRP010014	2023-06	1	RNA-Seq	Ribosome profiling analyses on WT and RRFTs strain
+PRJEB54638	ERP139475	2023-06	2	RNA-Seq	Ribosome profiling of the genome-reduced bacterium Mycoplasma pneumoniae
+PRJNA841499	SRP376584	2023-06	4	OTHER	Translation initiation of the MgtL leader peptide is essential for the expression of mgtA in Escherichia coli
+PRJNA649104	SRP273894	2023-07	25	ncRNA-Seq,RIP-Seq,OTHER	Anatomy of footprint extension in ribosome profiling reveals translational landscape mediated by S1 protein in bacteria
+PRJNA906596	SRP410481	2023-09	18	RNA-Seq,OTHER	Ribosome profiling reveals the fine-tuned response of Escherichia coli to acid stress
+PRJNA983255	SRP443104	2023-09	30	ChIP-Seq,OTHER	Genomic footprinting of Escherichia coli in presence of amino acids
+PRJNA1073529	SRP488194	2024-02	4	AMPLICON	Ribosome head domain hinge variants
+PRJNA974090	SRP438492	2024-02	11	AMPLICON	Bulky and positively charged amino acid combinations in the nascent chain trigger mRNA decay by ribosome-associated quality control
+PRJNA1016382	SRP460345	2024-03	6	OTHER	A bioinformatic pipeline for analysis of M.EcoGII methylation footprint PacBio long-read sequence data
+PRJNA1124079	SRP514031	2024-06	7	OTHER	Sequence diversity of apidaecin-like peptides arresting the terminating ribosome
+PRJNA976655	SRP439789	2024-07	8	OTHER	Calibrated ribosome profiling assesses the dynamics of ribosomal flux on transcripts
+PRJNA1126309	SRP515112	2024-10	6	OTHER	Ribosome collisions trigger subunit splitting in E. coli
+PRJNA1168496	SRP536407	2024-12	3	RNA-Seq	Co-translational protein aggregation and failed ribosome rescue as a novel broad-spectrum antibacterial mechanism
+PRJNA1249502	SRP577812	2025-08	9	RNA-Seq,OTHER	A simple, fast and cost-efficient protocol for ultra-sensitive ribosome profiling
+PRJNA1045581	SRP474534	2025-11	14	RNA-Seq,OTHER	Nascent RNA profiling reveals genome-wide productive reiterative initiation regulating gene transcription in bacteria
+PRJEB106113	ERP187218	2026-01	40	ATAC-seq	E. coli CRP Footprint-seq
+PRJNA952140	SRP430819	2026-01	6	RNA-Seq	Biological mechanism of primer dependent initiation in bacteria
+PRJNA1416620	SRP671479	2026-03	2	RNA-Seq	Abridged RiboSeq Protocol
+PRJNA1475434	SRP707215	2026-06	21	WGS	Redox stress agents strongly enhance mutagenesis during horizontal gene transfer in bacteria and leave distinct mutational and metabolic footprints
+PRJNA978109	SRP440573	2026-06	6	RNA-Seq	Schisandrin A has antibacterial effect on Escherichia coli by affecting ribosome function
+PRJNA1202558	SRP553661	2026-08	11	RNA-Seq	Post-transcriptional Modifications of the Large Ribosome Subunit Assembly Intermediates in E. coli Expressing Helicase-inactive DbpA Variant
+PRJDB17262	DRP019463	2026-09	18	Hi-C,ChIP-Seq,OTHER	The transcription-driven multi-replicon mode of the Escherichia coli chromosomal replication and roles of G4 structure in the initiation step.
+PRJNA1507861	SRP724320	2026-11	14	OTHER	Global slow-down of translation promotes aggregation of multi-domain proteins [ribosome_profling]

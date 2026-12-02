@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  stub-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: nf-core/setup-nextflow@v2
+      - name: Lint
+        run: nextflow lint main.nf modules nextflow.config conf
+      - name: Stub run (test data)
+        run: nextflow run . -profile test -stub-run
+      - name: Outputs of the stub run
+        run: |
+          test -f results/run_info.txt
+          test -f results/reports/read_summary.tsv
+          test -f results/04_footprint_qc/footprint_lengths.tsv
+          test -f results/pipeline_info/software_versions.tsv
+          ls results/06_tracks/*.bw
+      - name: Launcher script parses
+        run: bash -n slurm/run_all.sh

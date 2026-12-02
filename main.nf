@@ -1,0 +1,148 @@
+#!/usr/bin/env nextflow
+/*
+ * 30s-footprint-pipeline: 30S and 70S ribosome footprints in bacteria
+ * Steps 7-13 of the workflow: trimming, rRNA removal, alignment, footprint QC,
+ * pileups and tracks. Steps 14-20 (windows around start codons, uRBS calling,
+ * anti-SD, accessibility, motifs, prioritisation) come next.
+ * Author: Antonio Puriel Hernández
+ */
+
+include { PREPARE_REFERENCE                       } from './modules/prepare_reference'
+include { BOWTIE2_BUILD as BUILD_CONTAMINANTS     } from './modules/bowtie2_build'
+include { BOWTIE2_BUILD as BUILD_GENOME           } from './modules/bowtie2_build'
+include { CUTADAPT                                } from './modules/cutadapt'
+include { REMOVE_RRNA                             } from './modules/remove_rrna'
+include { ALIGN                                   } from './modules/align'
+include { FOOTPRINT_LENGTHS; LENGTH_SUMMARY       } from './modules/footprint_lengths'
+include { PILEUP                                  } from './modules/pileup'
+include { BIGWIG                                  } from './modules/bigwig'
+
+workflow {
+
+    // ---- Parameter checks ----
+    if (!params.input) {
+        error "Please provide a samplesheet with --input (columns: sample,fastq,subunit,genotype)"
+    }
+    if (!params.genome_fasta || !params.genome_gff) {
+        error "Please provide the reference genome with --genome_fasta and its annotation with --genome_gff"
+    }
+    if (!params.adapter && !workflow.stubRun) {
+        error "Please provide the 3' adapter with --adapter. Read it from the reads first: slurm/run_all.sh writes data/read_inspection.txt"
+    }
+    if (params.umi) {
+        error "--umi: UMI extraction and deduplication (step 10) are not written yet. Without UMIs, do not deduplicate by position alone"
+    }
+
+    // ---- Samplesheet: sample,fastq,subunit,genotype ----
+    reads = channel
+        .fromPath(params.input, checkIfExists: true)
+        .splitCsv(header: true)
+        .map { row ->
+            if (!(row.subunit in ['30S', '70S'])) {
+                error "Sample '${row.sample}': subunit must be 30S or 70S (got '${row.subunit}')"
+            }
+            def meta = [id: row.sample, subunit: row.subunit, genotype: row.genotype ?: 'NA']
+            tuple(meta, file(row.fastq, checkIfExists: true))
+        }
+
+    // ---- Reference ----
+    fasta = file(params.genome_fasta, checkIfExists: true)
+    gff   = file(params.genome_gff, checkIfExists: true)
+    PREPARE_REFERENCE(fasta, gff)
+    BUILD_CONTAMINANTS(PREPARE_REFERENCE.out.contaminants.map { fa -> tuple('contaminants', fa) })
+    BUILD_GENOME(channel.value(tuple('genome', fasta)))
+
+    // ---- Step 7: trimming ----
+    CUTADAPT(reads)
+
+    // ---- Step 8: ncRNA removal ----
+    // (the indexes are value channels: one index for every sample)
+    REMOVE_RRNA(CUTADAPT.out.reads, BUILD_CONTAMINANTS.out.index)
+
+    // ---- Step 9: alignment ----
+    ALIGN(REMOVE_RRNA.out.reads, BUILD_GENOME.out.index)
+
+    // ---- Step 10: deduplication: skipped without UMIs (see the checks above) ----
+
+    // ---- Step 11: footprint lengths ----
+    FOOTPRINT_LENGTHS(ALIGN.out.bam)
+    lengths = FOOTPRINT_LENGTHS.out.tsv
+        .collectFile(name: 'footprint_lengths.tsv', keepHeader: true, skip: 1, sort: true,
+                     storeDir: "${params.outdir}/04_footprint_qc")
+    LENGTH_SUMMARY(lengths)
+
+    // ---- Steps 12-13: pileups and tracks ----
+    PILEUP(ALIGN.out.bam)
+    BIGWIG(PILEUP.out.bedgraph, PREPARE_REFERENCE.out.sizes)
+
+    // ---- Reads kept at each step, one line per sample and step ----
+    CUTADAPT.out.metrics
+        .mix(REMOVE_RRNA.out.metrics, ALIGN.out.metrics)
+        .collectFile(name: 'read_summary.tsv', storeDir: "${params.outdir}/reports",
+                     sort: true, seed: "sample\tstep\treads\n")
+
+    // ---- Tool versions, one line per process and tool ----
+    channel.topic('versions')
+        .map { proc, tool, version ->
+            def v = version.toString().trim()
+            "${proc}\t${tool}\t${v ?: 'unknown'}".toString()
+        }
+        .unique()
+        .collectFile(name: 'software_versions.tsv', storeDir: "${params.outdir}/pipeline_info",
+                     newLine: true, sort: true)
+
+    // ---- run_info.txt: what produced the results; optional email ----
+    workflow.onComplete = {
+        def fileInfo = { label, path ->
+            if (!path) {
+                return "  ${label.padRight(12)}: not given"
+            }
+            def f = new File(path.toString())
+            def stamp = f.exists() ? new Date(f.lastModified()).format('yyyy-MM-dd') : 'unknown'
+            return "  ${label.padRight(12)}: ${path} (last modified ${stamp})"
+        }
+        def lines = [
+            "30s-footprint-pipeline run information",
+            "",
+            "pipeline         : ${workflow.manifest.name} ${workflow.manifest.version}",
+            "commit           : ${workflow.commitId ?: 'local copy'}",
+            "nextflow         : ${nextflow.version}",
+            "started          : ${workflow.start}",
+            "completed        : ${workflow.complete}",
+            "duration         : ${workflow.duration}",
+            "success          : ${workflow.success}",
+            "profile          : ${workflow.profile}",
+            "work directory   : ${workflow.workDir}",
+            "",
+            "command line:",
+            "  ${workflow.commandLine}",
+            "",
+            "reference:",
+            fileInfo.call('genome', params.genome_fasta),
+            fileInfo.call('annotation', params.genome_gff),
+            "",
+            "tool versions: pipeline_info/software_versions.tsv",
+            "",
+            "parameters:"
+        ]
+        params.sort { entry -> entry.key }.each { key, value ->
+            lines << "  ${key.padRight(16)}= ${value}"
+        }
+        def out = new File("${params.outdir}/run_info.txt")
+        out.parentFile?.mkdirs()
+        out.text = lines.join('\n') + '\n'
+
+        if (params.email) {
+            def status = workflow.success ? 'OK' : 'FAILED'
+            def body = ["Status : ${status}", "Error  : ${workflow.errorMessage ?: '-'}", ""] + lines
+            try {
+                def proc = ['mail', '-s', "30s-footprint-pipeline ${status}: ${workflow.runName}".toString(), params.email.toString()].execute()
+                proc.withWriter { w -> w << body.collect { line -> line.toString() }.join('\n') << '\n' }
+                proc.waitFor()
+            }
+            catch (Exception e) {
+                System.err.println "30s-footprint-pipeline: could not send the email: ${e.message}"
+            }
+        }
+    }
+}

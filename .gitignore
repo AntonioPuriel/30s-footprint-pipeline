@@ -1,0 +1,13 @@
+work/
+results*/
+.nextflow*
+data/
+*.fastq
+*.fastq.gz
+!assets/test/*.fastq.gz
+*.bam
+*.bai
+*.bedgraph
+*.bw
+slurm-*.out
+notes/
