@@ -142,9 +142,14 @@ workflow {
                     file("${projectDir}/bin/usd_summary.awk", checkIfExists: true))
 
         // ---- Step 17: accessibility of the sites and of their anti-SD pairing ----
-        ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites,
+        // ---- 17b: the start region of every tested gene ----
+        tested_genes = CALL_URBS.out.tested
+            .collectFile(name: 'tested_genes.tsv', keepHeader: true, skip: 1, sort: true,
+                         storeDir: "${params.outdir}/08_urbs")
+        ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites, tested_genes,
                       file("${projectDir}/bin/access_context.awk", checkIfExists: true),
-                      file("${projectDir}/bin/access_summary.awk", checkIfExists: true))
+                      file("${projectDir}/bin/access_summary.awk", checkIfExists: true),
+                      file("${projectDir}/bin/access_start.awk", checkIfExists: true))
 
         // ---- Step 18: de novo motifs in the sites ----
         MOTIFS(USD_PAIRING.out.sites,

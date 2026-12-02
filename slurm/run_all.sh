@@ -246,6 +246,25 @@ report="$BASE/results/run_all_report.txt"
             }' OFS='\t' "$BASE/results/10_access/access_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
         echo
     fi
+    if [ -f "$BASE/results/10_access/start_summary.tsv" ]; then
+        echo "== Start region (-20..+14) of the tested genes, and sites against the start of their own mRNA (10_access/start_summary.tsv)"
+        echo "   between_genes: group against reference (no_site or site); acc: P(unpaired), higher = more open;"
+        echo "   dG_open_gc: opening energy minus its G+C fit, lower = more open. within_mRNA_FarUTR: delta = site - start of its gene"
+        printf 'genotype\ttest\tgroup\treference\tmetric\tn\tn_ref\tmedian\tmedian_ref\tp\n'
+        awk -F'\t' 'NR > 1 && $2 != "fit" {
+                k = $1 "\t" $2 "\t" $3 "\t" $4; if (!(k in seen)) { seen[k] = 1; order[++n] = k }; v[k, $5] = $6
+                if ($5 ~ /^n_/ && $5 !~ /_reference$/) { m = substr($5, 3); if (!((k, m) in hasm)) { hasm[k, m] = 1; ms[k] = ms[k] " " m } }
+            }
+            END {
+                for (i = 1; i <= n; i++) { k = order[i]; c = split(ms[k], mm, " ")
+                    for (j = 1; j <= c; j++) { m = mm[j]
+                        if (k ~ /\tzero$/)
+                            print k, m, v[k, "n_" m], "-", v[k, "median_" m], 0, v[k, "signed_rank_p_" m]
+                        else
+                            print k, m, v[k, "n_" m], v[k, "n_" m "_reference"], v[k, "median_" m], v[k, "median_" m "_reference"], v[k, "mann_whitney_p_" m] } }
+            }' OFS='\t' "$BASE/results/10_access/start_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3 -k4,4
+        echo
+    fi
     if [ -f "$BASE/results/11_motifs/motif_summary.tsv" ]; then
         echo "== De novo motifs, STREME (11_motifs/motif_summary.tsv; sets in motif_sets.tsv)"
         echo "   controls: background (same length and region), background_gc (also G+C), shuffled (dinucleotides)"
