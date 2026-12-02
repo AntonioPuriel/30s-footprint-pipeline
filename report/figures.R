@@ -169,14 +169,17 @@ ends[, end := factor(end, levels = c("5' end", "3' end"))]
 ends[, genotype := as_genotype(genotype)]
 ends <- ends[offset >= x_range[1] & offset <= x_range[2] & length >= y_range[1] & length <= y_range[2]]
 
-a2_plot <- function(d, facet) {
-    ggplot(d[reads >= min_reads], aes(offset, length)) +
-        geom_tile(aes(fill = reads), width = 1, height = 1) +
+# value: the column drawn (reads or rpm); cells below `cutoff` are not drawn
+a2_plot <- function(d, facet, value = "reads", cutoff = min_reads, breaks = read_breaks, legend = "Reads") {
+    d <- d[get(value) >= cutoff]
+    d[, fill_value := get(value)]
+    ggplot(d, aes(offset, length)) +
+        geom_tile(aes(fill = fill_value), width = 1, height = 1) +
         # start codon: positions 0 to +2, outlined above the tiles
         geom_vline(xintercept = c(-0.5, 2.5), colour = palette_fp[["fg"]], linewidth = 0.25, linetype = "22") +
         facet +
-        scale_fill_gradientn(colours = ramp, trans = "log10", labels = label_comma(), name = "Reads",
-                             breaks = read_breaks) +
+        scale_fill_gradientn(colours = ramp, trans = "log10", labels = label_comma(), name = legend,
+                             breaks = breaks) +
         guides(fill = guide_colourbar(barheight = unit(40, "mm"), barwidth = unit(3, "mm"))) +
         scale_x_continuous(breaks = seq(x_range[1], x_range[2], 10), limits = x_range + c(-0.5, 0.5),
                            expand = expansion(0)) +
@@ -202,11 +205,28 @@ a2_caption <- paste0(
     "One library per fraction (n = 1). A read in two overlapping windows counts in both.")
 save_figure(a2, "A2_metagene_WT", 180, 150, a2_caption)
 
+# All samples: reads per million aligned reads (step 9, MAPQ filter), so that
+# the mutants, with 6-16 times fewer aligned reads, are drawn on the same scale.
+# 50 RPM is about 100 reads in the 30S wild type, the NAR cutoff of A2.
+min_rpm   <- 50
+rpm_break <- c(50, 100, 300, 1000, 3000)
+aligned <- read_table("reports", "read_summary.tsv")[step == "4_aligned_mapq", .(sample, aligned = reads)]
+ends <- merge(ends, aligned, by = "sample")
+ends[, rpm := reads / aligned * 1e6]
+
 a2_all <- a2_plot(ends, facet_grid(end + subunit ~ genotype,
-                                   labeller = labeller(genotype = as_labeller(genotype_math, label_parsed)))) +
+                                   labeller = labeller(genotype = as_labeller(genotype_math, label_parsed))),
+                  value = "rpm", cutoff = min_rpm, breaks = rpm_break, legend = "Reads per
+million") +
     labs(title = "Footprint ends around start codons, all samples")
+depths <- unique(ends[, .(sample, subunit, genotype, aligned)])
+setorder(depths, subunit, genotype)
 a2_all_caption <- paste0(
     "A2 (all samples). As A2, for the three genotypes (columns). Rows: 5' or 3' end, 30S or 70S fraction. ",
-    "Cells with < ", min_reads, " reads are not drawn, so the mutants, sequenced less deeply after ncRNA ",
-    "removal, show fewer points: compare shapes, not the number of points.")
+    "Colour: reads per million aligned reads of each library, log scale; cells below ", min_rpm, " RPM are not ",
+    "drawn (about ", min_reads, " reads in the 30S wild type, the cutoff of the NAR). Aligned reads: ",
+    paste0(depths$subunit, " ", genotype_labels[as.character(depths$genotype)], " ",
+           format(depths$aligned, big.mark = ",", trim = TRUE), collapse = "; "),
+    ". In the shallow libraries one cell above the cutoff holds few reads (", min_rpm, " RPM is ",
+    round(min(depths$aligned) * min_rpm / 1e6), " reads in the smallest): their patterns are noisier.")
 save_figure(a2_all, "A2_metagene_all_samples", 240, 240, a2_all_caption)
