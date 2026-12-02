@@ -2,7 +2,7 @@
 
 Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S binding sites (uRBS). Built and run on public data (*E. coli* K-12 MG1655).
 
-> **Status (02/12/2026):** prototype. Steps 7–16 are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (runs 680912 and 682436); step 17 (accessibility) is written and tested locally; steps 18–20 and the final report are planned.
+> **Status (02/12/2026):** prototype. Steps 7–16 are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (runs 680912 and 682436); step 17 (accessibility) is written and tested locally; step 18 (motifs) is written and tested on Pyrene with the tables of that run; steps 19–20 and the final report are planned.
 
 ## Workflow
 
@@ -44,8 +44,8 @@ flowchart TD
         S15["15 · uRBS calling<br/>RegulonDB TSS, 30S peaks in the 5′UTR<br/>30S ≥ Start and 30S/70S ≥ 5<br/>FDR from per-gene permutations<br/>15b · WT vs mutants: rarefaction, site strength"]
         S16["16 · uSD / anti-SD<br/>RNAduplex vs matched background<br/>and shuffled copies"]
         S17["17 · Accessibility<br/>RNAplfold opening energies<br/>G+C control, duplex + opening"]
-        S18["18 · Motifs<br/>STREME / MEME"]
-        S19["19 · Structure families<br/>Infernal, CMfinder"]
+        S18["18 · Motifs<br/>STREME vs matched background,<br/>G+C-matched and shuffled"]
+        S19["19 · Conservation<br/>uSD position in orthologous 5′UTRs<br/>(Enterobacteriaceae)"]
         S20["20 · Prioritisation<br/>scored candidate table, WT vs mutants"]
 
         REF --> S8 & S9
@@ -64,8 +64,8 @@ flowchart TD
 
     S11 & S13 & S20 --> OUT[["results/<br/>reports, BAM, bigWig, candidates,<br/>run_info.txt, run_all_report.txt"]]
 
-    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15,S16,S17 done
-    class S10,S18,S19,S20 planned
+    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15,S16,S17,S18 done
+    class S10,S19,S20 planned
     class G1,G2 gate
     class P1,P2,OUT data
 ```
@@ -139,8 +139,8 @@ With n = 1 this is a **hypothesis to generate candidates**, not a result.
 | 15b | Genotype comparison | against `--urbs_reference` (WT). **Number:** the reference subsampled to the depth of each genotype (30S and 70S separately, 10 times) and called again. **Strength:** the reference `uRBS_fdr` sites, with their coordinates, counted in each genotype; site / Start (the rule's measure) and site / rest of the gene's start window (independent of the Start reads); Fisher per site, sign test over the sites with ≥ 10 reads of the other genotype | in the mutants the 30S share on the start codon drops (WT 11.6 %, ΔrbfA 9.3 %, ΔksgA 7.4 % of window reads), which inflates site / Start: compare both measures; no replicates, so per-site p-values are descriptive |
 | 16 | uSD / anti-SD | each site of step 15 (classes `uRBS_fdr`, `uRBS`, `site`) paired with the anti-SD (3′ end of the 16S rRNA, `GAUCACCUCCUUA`) with ViennaRNA RNAduplex; against 10 background windows per site of the same length and region from the tested 5′ regions, and against 20 shuffled copies of each window (`dG_excess` = dG − median dG of the copies: the composition control); Mann-Whitney per genotype, region and class | dG follows G+C: the shuffled copies are needed (in WT the FarUTR sites as a whole pair better than background only through composition); mononucleotide shuffles keep the G+C but not the dinucleotide stacks; a single anti-SD sequence |
 | 17 | Accessibility | ViennaRNA RNAplfold (`-W 150 -L 100`, the IntaRNA defaults for bacterial mRNA, `-O`): each gene's 5′ region folded from its TSS (at most 150 nt upstream of its first window) to +150 in the ORF; for every window of step 16 (sites and background): `acc`, mean probability that each base is unpaired; `dG_open`, energy to open the whole window; `dG_open_gc`, `dG_open` minus its value expected from G+C and length (least squares on the background windows of the same genotype and region: the composition control); `dG_total`, the anti-SD duplex of step 16 plus the energy to open its paired bases (as in IntaRNA); Mann-Whitney per genotype, region and class | accessibility follows G+C (more G+C, more structure), so `dG_open_gc` is the measure to read; the background is matched in region, not in distance to the TSS, and the 5′ end of an mRNA folds less; for genes cut at an upstream CDS the real mRNA continues upstream of the folded sequence |
-| 18 | Motifs | STREME / MEME | composition-matched background |
-| 19 | Structure / families | Infernal, CMfinder | optional in the prototype |
+| 18 | Motifs | STREME 5.5.9 (MEME Suite; RNA alphabet, widths 4–12, 5 motifs per run, seed 1) per genotype on three sets with ≥ 20 sites: `uRBS_fdr`, all FarUTR sites and all PreStart sites; three controls: the background windows of step 16 (same length and region, no tested site), the same pool matched for G+C (5 windows per site, closest G+C), and shuffled copies of the sites (dinucleotides kept, `--order 1`); `motif_summary.tsv` flags SD-like (AGGA, GGAG, GAGG) and A/U-rich (mean A+U ≥ 0.65) motifs | the G+C matching is partial (the pool is limited to windows of the same length and region); dinucleotide shuffles keep much of the purine-rich SD (AG, GG, GA), so they are a strict control for it; MNase cuts preferentially at A/U, so A/U-rich motifs at the edges of the sites may come from the nuclease; 66 `uRBS_fdr` in WT and 3 in each mutant (the mutants are not tested on that set) |
+| 19 | Conservation | orthologous 5′UTRs in Enterobacteriaceae: is the uSD kept at a similar distance from the start, more than other SD-like motifs of the same UTRs? RNAalifold, CMfinder and Infernal only for structured elements | 5′UTRs diverge fast: position, not exact sequence |
 | 20 | Prioritisation | scored candidate table | WT vs mutants as an extra column |
 
 Out of scope: steps 1–6 (wet lab), 21 (wet-lab validation), 22 (interactive viewer, later) and 23 (interpretable model).
@@ -202,6 +202,7 @@ Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: 
 | `08_urbs/` | `gene_tss.tsv` (TSS and 5′ region of each gene), `urbs_sites.tsv` (every site tested, with counts, ratios, the uRBS call, per-gene permutation p- and q-values under the position and label nulls, and `uRBS_fdr`), `per_genotype/`; `genotypes/`: `rarefaction.tsv` (uRBS of the reference at the depth of each genotype) and `site_comparison.tsv` (reference sites counted in each genotype) |
 | `09_usd/` | `usd_sites.tsv` (every site and background window: sequence, dG with the anti-SD, paired offsets, dG of its shuffled copies, dG_excess), `usd_summary.tsv` (per genotype, region and class against background), `usd_windows_report.tsv` |
 | `10_access/` | `access_sites.tsv` (every site and background window: G+C, anti-SD duplex, `acc`, `dG_open`, `dG_open_gc`, energy to open the paired bases, `dG_total`), `access_summary.tsv` (per genotype, region and class against background, and the G+C and length fit of each background), `contexts.tsv` (folded sequence of each gene: first offset and length) |
+| `11_motifs/` | `motif_sets.tsv` (sets per genotype: sites, background windows and mean G+C of each), `motif_summary.tsv` (every motif: genotype, set, control, consensus, width, sites, E-value, SD-like, A+U), `streme/<genotype>.<set>.<control>/` (STREME text and HTML output) |
 | `reports/` | `read_summary.tsv`: reads kept at each step; `urbs_summary.tsv`: genes tested, sites, uRBS and uRBS that pass the FDR per genotype, and the FDR of the rule itself; `genotype_comparison.tsv`: sign tests and pooled ratios of the reference sites in each genotype |
 | `pipeline_info/` | `software_versions.tsv`, execution report and trace |
 | `run_info.txt` | pipeline version, reference, parameters |
@@ -230,7 +231,8 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
    - **Step 15b (genotypes).** At matched depth WT gives 6–14 `uRBS_fdr` against 3 in ΔrbfA, and 12–24 against 3 in ΔksgA (10 subsamples each): fewer sites in the mutants is not only depth. The 66 WT sites in each mutant: in ΔksgA site / Start goes up in 24 of 35 sites (sign test p = 0.041) but site / window does not change (27 up of 47, p = 0.38), so the rise may come from the lower Start signal; in ΔrbfA site / window goes down in 24 of 35 (p = 0.041) and site / Start does not change (p = 0.48).
    - **Step 16 (anti-SD).** In WT the `uRBS_fdr` sites pair with the anti-SD better than background: FarUTR (n = 10) median dG −7.4 against −2.5 kcal/mol (p = 2·10⁻⁴), PreStart (n = 56) −6.5 against −3.95 (p = 9·10⁻¹³). After the composition control the difference is small and not significant (dG_excess p = 0.093 and 0.075): most of the pairing follows G+C.
 5. Step 17 (accessibility): written 02/12/2026, tested locally with the step 16 tables of the Pyrene run (RNAplfold 2.7.0, 351 genes folded, 10 318 windows, about 2 min). In WT the FarUTR `uRBS_fdr` sites are less accessible than background (median `acc` 0.35 against 0.47, p = 0.006), but as much as their G+C predicts (`dG_open_gc` p = 0.41); the PreStart `uRBS_fdr` sites are somewhat more open than their composition predicts (`dG_open_gc` −0.80 against −0.11 kcal/mol, p = 0.019). Duplex and opening together (`dG_total`) favour the PreStart `uRBS_fdr` sites over background (−4.0 against −1.8 kcal/mol, p = 6·10⁻⁹) and only marginally the FarUTR ones (−3.0 against +0.1, p = 0.055, n = 10).
-6. Steps 18–20 and the full report.
+6. Step 18 (motifs): written 02/12/2026, tested on Pyrene with the step 16 tables of the run (STREME 5.5.9, 21 runs in 41 s). In WT the PreStart sites carry Shine-Dalgarno motifs against background (DHCWGGAGD, E = 2·10⁻⁶, 143 of 329 sites), which survive the G+C matching (GGAGK, E = 2·10⁻⁸) and the dinucleotide shuffle (UMAGGAG, E = 0.012). The FarUTR sites show no SD-like motif under any control, only a G+C-rich one (CGGGC, E = 0.016 against background, 0.048 after G+C matching). The 66 WT `uRBS_fdr` (56 of them PreStart) give CAGGAC against background (E = 0.042), not after G+C matching. ΔksgA PreStart: GGAGAGUVGM against background (E = 2·10⁻⁴), GGASA after G+C matching (E = 0.003). No significant A/U-rich motif, so no sign of an MNase motif artifact.
+7. Steps 19–20 and the full report.
 
 ## Open questions
 

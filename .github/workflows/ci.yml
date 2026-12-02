@@ -40,6 +40,8 @@ jobs:
           test -f results/09_usd/usd_summary.tsv
           test -f results/10_access/access_sites.tsv
           test -f results/10_access/access_summary.tsv
+          test -f results/11_motifs/motif_sets.tsv
+          test -f results/11_motifs/motif_summary.tsv
           test -f results/reports/start_windows_summary.tsv
       - name: Launcher script parses
         run: bash -n slurm/run_all.sh
