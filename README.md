@@ -182,7 +182,7 @@ nextflow run . -profile test -stub-run
 Rscript report/figures.R results            # writes results/figures/
 ```
 
-Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Written so far: A1 (footprint lengths) and A2 (metagene of footprint ends, WT and all samples).
+Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: olive, rust and grey on light surfaces, titles in Literata and text in IBM Plex Sans (`report/fonts/`, SIL OFL 1.1, used for the PNG files; the PDF files use them only if they are installed on the system). Written so far: A1 (footprint lengths) and A2 (metagene of footprint ends, WT and all samples).
 
 ### Outputs
 

@@ -9,8 +9,8 @@
 #   A2  metagene of 5' and 3' ends around the start codon, by footprint length
 #       (NAR Fig. 4A-D): WT in the main figure, every sample in A2_all_samples
 #
-# Needs R >= 4.1 with ggplot2, data.table and scales; ragg for the PNG files
-# if installed.
+# Needs R >= 4.1 with ggplot2, data.table and scales; ragg and systemfonts
+# for the PNG files with the report fonts (report/fonts), if installed.
 
 suppressPackageStartupMessages({
     library(data.table)
@@ -24,36 +24,71 @@ results <- normalizePath(args[1], mustWork = TRUE)
 outdir  <- if (length(args) >= 2) args[2] else file.path(results, "figures")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 
-# ---- Style: the same colour and line type for each genotype in every figure ----
-# Categorical slots 1-3 of the dataviz reference palette, checked for colour
-# blindness (worst adjacent pair deltaE 12.6, deutan). Orange and aqua are
-# below 3:1 on white: the line type and direct labels carry identity too.
+# ---- Style: the palette and fonts of the author's portfolio ----
+# Olive, rust and neutral grey on light surfaces; Literata for titles, IBM Plex
+# Sans for the rest. The categorical colours are those hues stepped apart in
+# lightness so that they stay apart with colour blindness (dataviz validator,
+# all pairs: worst deltaE 11.8 protan, 17.9 normal vision). The light rust is
+# below 3:1 on white: the line type and the legend carry identity too.
+palette_fp <- c(
+    fg      = "#1d2419",   # text
+    muted   = "#5d6757",   # secondary text, axis labels
+    line    = "#d8ddcd",   # grid
+    axis    = "#5d6757",
+    soft    = "#e6ebd6",   # olive highlight (start codon band)
+    surface = "#ffffff"
+)
 genotype_levels <- c("WT", "rbfA", "ksgA")
-# Plot labels as plotmath (R < 4.2 on Windows does not draw UTF-8 text);
-# the captions (text files) use the plain names.
+# Plot labels as plotmath (R < 4.2 on Windows does not draw UTF-8 text).
 # In captions "{D}" stands for the Greek Delta: save_figure() writes its UTF-8
 # bytes directly, because R < 4.2 on Windows re-encodes non-ASCII text.
 genotype_labels <- c(WT = "WT", rbfA = "{D}rbfA", ksgA = "{D}ksgA")
 genotype_math   <- c(WT = "WT", rbfA = "Delta*italic(rbfA)", ksgA = "Delta*italic(ksgA)")
 genotype_expr   <- parse(text = genotype_math)
-genotype_colour <- c(WT = "#257de0", rbfA = "#f47230", ksgA = "#00b894")
+genotype_colour <- c(WT = "#4a5a22", rbfA = "#e09068", ksgA = "#7a7f86")   # olive, rust, grey
 genotype_line   <- c(WT = "solid", rbfA = "dashed", ksgA = "dotdash")
-# Sequential (magnitude): one blue ramp, steps 250 -> 700
-ramp <- c("#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96", "#0e3d7e")
+# Sequential (magnitude): one olive ramp, light -> dark
+ramp <- c("#c9d3a8", "#a3b46f", "#7d8f45", "#5b6e2c", "#45551f", "#2e3a14")
+
+# Fonts: the TTF copies in report/fonts (SIL OFL 1.1) are registered for the
+# PNG files (ragg). The PDF device of R only sees fonts installed in the
+# system: without Literata and IBM Plex Sans installed, the PDF falls back to
+# the default sans.
+script_dir <- local({
+    f <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+    if (length(f) == 1) dirname(normalizePath(f)) else "report"
+})
+font_dir   <- file.path(script_dir, "fonts")
+font_title <- "sans"
+font_body  <- "sans"
+if (requireNamespace("systemfonts", quietly = TRUE) && dir.exists(font_dir)) {
+    ff <- function(x) file.path(font_dir, x)
+    systemfonts::register_font("IBM Plex Sans",
+                               plain  = ff("ibm-plex-sans-latin-400-normal.ttf"),
+                               bold   = ff("ibm-plex-sans-latin-600-normal.ttf"),
+                               italic = ff("ibm-plex-sans-latin-400-italic.ttf"))
+    systemfonts::register_font("Literata",
+                               plain = ff("literata-latin-400-normal.ttf"),
+                               bold  = ff("literata-latin-500-normal.ttf"))
+    font_title <- "Literata"
+    font_body  <- "IBM Plex Sans"
+}
 
 theme_fp <- function(base_size = 9) {
-    theme_minimal(base_size = base_size) +
+    theme_minimal(base_size = base_size, base_family = font_body) +
         theme(
+            text             = element_text(colour = palette_fp[["fg"]]),
+            axis.text        = element_text(colour = palette_fp[["muted"]]),
             panel.grid.minor = element_blank(),
-            panel.grid.major = element_line(colour = "grey90", linewidth = 0.3),
-            axis.line        = element_line(colour = "grey40", linewidth = 0.3),
-            axis.ticks       = element_line(colour = "grey40", linewidth = 0.3),
-            strip.text       = element_text(face = "bold", hjust = 0),
+            panel.grid.major = element_line(colour = palette_fp[["line"]], linewidth = 0.3),
+            axis.line        = element_line(colour = palette_fp[["axis"]], linewidth = 0.3),
+            axis.ticks       = element_line(colour = palette_fp[["axis"]], linewidth = 0.3),
+            strip.text       = element_text(face = "bold", hjust = 0, colour = palette_fp[["fg"]]),
             legend.position  = "top",
             legend.justification = "left",
-            plot.background  = element_rect(fill = "white", colour = NA),
-            plot.title       = element_text(face = "bold"),
-            plot.caption     = element_text(colour = "grey35", hjust = 0, size = base_size - 1.5)
+            plot.background  = element_rect(fill = palette_fp[["surface"]], colour = NA),
+            plot.title       = element_text(family = font_title, face = "bold", size = base_size + 3),
+            plot.caption     = element_text(colour = palette_fp[["muted"]], hjust = 0, size = base_size - 1.5)
         )
 }
 
@@ -67,9 +102,7 @@ save_figure <- function(plot, id, width, height, caption) {
         ggsave(png_file, plot, width = width, height = height, units = "mm", dpi = 300)
     }
     # ASCII text with the UTF-8 bytes of Delta (CE 94) put in place of "{D}"
-    txt   <- paste0(paste(strwrap(caption, 100), collapse = "
-"), "
-")
+    txt   <- paste0(paste(strwrap(caption, 100), collapse = "\n"), "\n")
     parts <- strsplit(txt, "{D}", fixed = TRUE)[[1]]
     bytes <- unlist(lapply(seq_along(parts), function(i) {
         c(if (i > 1) as.raw(c(0xce, 0x94)), charToRaw(parts[i]))
@@ -136,8 +169,8 @@ ends <- ends[offset >= x_range[1] & offset <= x_range[2] & length >= y_range[1] 
 
 a2_plot <- function(d, facet) {
     ggplot(d[reads >= min_reads], aes(offset, length)) +
-        annotate("rect", xmin = -0.5, xmax = 2.5, ymin = -Inf, ymax = Inf, fill = "grey92") +
-        geom_vline(xintercept = 0, colour = "grey50", linewidth = 0.3) +
+        annotate("rect", xmin = -0.5, xmax = 2.5, ymin = -Inf, ymax = Inf, fill = palette_fp[["soft"]]) +
+        geom_vline(xintercept = 0, colour = palette_fp[["muted"]], linewidth = 0.3) +
         geom_point(aes(size = reads, colour = reads), stroke = 0) +
         facet +
         scale_colour_gradientn(colours = ramp, trans = "log10", labels = label_comma(), name = "Reads",
@@ -159,7 +192,7 @@ a2_caption <- paste0(
     "A2. Metagene of footprint ends around annotated start codons, as in Sharma & Anand 2019, Fig. 4A-D: ",
     "5' ends (top) and 3' ends (bottom) of reads in the 30S and 70S fractions of the wild type, by footprint ",
     "length. Point size and colour: reads summed over all CDS windows (", x_range[1], " to +", x_range[2],
-    " nt shown); only length x position cells with >= ", min_reads, " reads are drawn. Grey band: the start ",
+    " nt shown); only length x position cells with >= ", min_reads, " reads are drawn. Shaded band: the start ",
     "codon (0 to +2). One library per fraction (n = 1). A read in two overlapping windows counts in both.")
 save_figure(a2, "A2_metagene_WT", 180, 150, a2_caption)
 
