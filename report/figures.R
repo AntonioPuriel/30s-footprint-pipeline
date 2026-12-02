@@ -8,6 +8,7 @@
 #   A1  footprint length density, 30S and 70S, one line per genotype (NAR Fig. 3C, D)
 #   A2  metagene of 5' and 3' ends around the start codon, by footprint length
 #       (NAR Fig. 4A-D): WT in the main figure, every sample in A2_all_samples
+#   A3  initiator vs elongator tRNA reads, 30S and 70S, by genotype (NAR Fig. 5A)
 #
 # Needs R >= 4.1 with ggplot2, data.table and scales; ragg and systemfonts
 # for the PNG files with the report fonts (report/fonts), if installed.
@@ -230,3 +231,53 @@ a2_all_caption <- paste0(
     ". In the shallow libraries one cell above the cutoff holds few reads (", min_rpm, " RPM is ",
     round(min(depths$aligned) * min_rpm / 1e6), " reads in the smallest): their patterns are noisier.")
 save_figure(a2_all, "A2_metagene_all_samples", 240, 240, a2_all_caption)
+
+# ---- A3: initiator vs elongator tRNA in the 30S and 70S fractions (NAR Fig. 5A) ----
+# Step 8 counts every read that aligns to a tRNA gene. Initiator: the four
+# tRNA-fMet genes (metZ, metW, metV, metY; the GFF note says "initiator"),
+# whose copies are identical, so they are summed. Elongator: every other tRNA.
+# RPM: per million reads after trimming (step 7), the library size before any
+# removal, as the counts come from the ncRNA step.
+fraction_fill <- c(`30S` = "#5d6757", `70S` = "#b9c0ae")   # muted and light neutral of the palette
+
+trna <- read_table("02_rrna", "ncrna_counts.tsv")[type == "tRNA"]
+trna[, kind := fifelse(grepl("initiator", note), "initiator", "elongator")]
+trimmed <- read_table("reports", "read_summary.tsv")[step == "2_trimmed", .(sample, trimmed = reads)]
+a3 <- trna[, .(reads = sum(reads)), by = .(sample, subunit, genotype, kind)]
+a3 <- merge(a3, trimmed, by = "sample")
+a3[, rpm := reads / trimmed * 1e6]
+a3[, genotype := as_genotype(genotype)]
+a3[, kind := factor(kind, levels = c("initiator", "elongator"),
+                    labels = c("Initiator tRNA (tRNA-fMet)", "Elongator tRNAs (all others)"))]
+
+a3_plot <- ggplot(a3, aes(genotype, rpm, fill = subunit)) +
+    geom_col(position = position_dodge(width = 0.75), width = 0.7, colour = palette_fp[["surface"]], linewidth = 0.5) +
+    geom_text(aes(label = comma(rpm, accuracy = 1)), position = position_dodge(width = 0.75),
+              vjust = -0.4, size = 2.5, colour = palette_fp[["fg"]], family = font_body) +
+    facet_wrap(~ kind, scales = "free_y") +
+    scale_x_discrete(labels = genotype_expr) +
+    scale_fill_manual(values = fraction_fill, name = NULL, labels = c(`30S` = "30S fraction", `70S` = "70S fraction")) +
+    scale_y_continuous(labels = label_comma(), expand = expansion(mult = c(0, 0.12))) +
+    labs(x = NULL, y = "Reads per million trimmed reads",
+         title = "Initiator and elongator tRNA in the 30S and 70S fractions") +
+    theme_fp() +
+    theme(panel.grid.major.x = element_blank())
+
+ratio <- dcast(a3[grepl("^Initiator", kind)], genotype ~ subunit, value.var = "rpm")
+share <- a3[, .(share = reads[grepl("^Initiator", kind)] / sum(reads)), by = .(subunit, genotype)]
+setorder(share, subunit, genotype)
+setorder(ratio, genotype)
+a3_caption <- paste0(
+    "A3. Reads from initiator (tRNA-fMet: metZ, metW, metV, metY, summed because their copies are identical) ",
+    "and elongator tRNAs (every other tRNA gene) in the 30S and 70S fractions, as in Sharma & Anand 2019, ",
+    "Fig. 5A (drawn there as stacked bars). Reads counted in step 8 (Bowtie2 against the ncRNA set, one ",
+    "alignment per read), in reads per million trimmed reads. 30S/70S ratio of initiator tRNA: ",
+    paste0(genotype_labels[as.character(ratio$genotype)], " ", sprintf("%.2f", ratio$`30S` / ratio$`70S`),
+           collapse = "; "),
+    ". The 30S libraries of the mutants carry fewer reads of every tRNA (right panel), as most of their reads ",
+    "are rRNA: as a share of all tRNA reads, initiator tRNA is ",
+    paste0(share$subunit, " ", genotype_labels[as.character(share$genotype)], " ",
+           percent(share$share, accuracy = 0.1), collapse = ", "),
+    ", so the 30S/70S reversal of the NAR depends on the normalisation; the rise of initiator tRNA in the 70S ",
+    "fraction of the mutants holds with both. One library per fraction and genotype (n = 1): no statistical test.")
+save_figure(a3_plot, "A3_trna_initiator", 180, 85, a3_caption)

@@ -14,7 +14,7 @@ Every figure states n = 1 per condition in its legend.
 |---|---|---|---|---|---|
 | A1 | Fig. 3C, D | Density of footprint lengths, 30S and 70S, one line per genotype | `04_footprint_qc/footprint_lengths.tsv` | — | **done** (`report/figures.R`, 02/12/2026) |
 | A2 | Fig. 4A–D | Metagene: 5′ ends (A, B) and 3′ ends (C, D) of footprints relative to the start codon (P site on its first base), by footprint length; point size and colour = frequency; only lengths × positions with ≥ 100 reads | BAM (step 9) | plotting script: `07_start_windows/metagene_5p.tsv`, `metagene_3p.tsv` | **done** (`report/figures.R`, 02/12/2026): WT figure and all samples |
-| A3 | Fig. 5A | Initiator (tRNA-fMet: *metZ, metW, metV, metY*) vs elongator tRNA reads, RPM, 30S vs 70S, by genotype | `02_rrna/ncrna_counts.tsv` | reads per ncRNA feature, named by gene; the `note` column tells initiator (`tRNA-initiator Met(CAU)`) from elongator tRNA-Met. Multimapped reads count once, on one copy (Bowtie2 default) | ready (step 8, 02/12/2026) |
+| A3 | Fig. 5A | Initiator (tRNA-fMet: *metZ, metW, metV, metY*) vs elongator tRNA reads, RPM, 30S vs 70S, by genotype | `02_rrna/ncrna_counts.tsv` | reads per ncRNA feature, named by gene; the `note` column tells initiator (`tRNA-initiator Met(CAU)`) from elongator tRNA-Met. Multimapped reads count once, on one copy (Bowtie2 default) | **done** (`report/figures.R`, 02/12/2026). The 30S/70S reversal in the mutants holds in RPM but not as a share of tRNA reads (see the caption) |
 | A4 | Fig. 5C, D | Footprints along the plasmid AGG-*gfp* mRNA | — | sequence of pAGG-GFP-8R (not public, as far as we know). Optional | blocked |
 
 Figs. 1, 2, 6 and 7 of the NAR study are wet lab (reporters, kinetics, polysome profiles): not reproducible here.
