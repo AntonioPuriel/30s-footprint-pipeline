@@ -19,6 +19,7 @@ include { BIGWIG                                  } from './modules/bigwig'
 include { START_WINDOWS; READ_TABLE               } from './modules/start_windows'
 include { ASSIGN_TSS; CALL_URBS; RAREFY_URBS; COMPARE_SITES } from './modules/urbs'
 include { USD_PAIRING                             } from './modules/usd'
+include { ACCESSIBILITY                           } from './modules/access'
 
 workflow {
 
@@ -138,6 +139,11 @@ workflow {
                     file("${projectDir}/bin/usd_windows.awk", checkIfExists: true),
                     file("${projectDir}/bin/usd_shuffle.awk", checkIfExists: true),
                     file("${projectDir}/bin/usd_summary.awk", checkIfExists: true))
+
+        // ---- Step 17: accessibility of the sites and of their anti-SD pairing ----
+        ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites,
+                      file("${projectDir}/bin/access_context.awk", checkIfExists: true),
+                      file("${projectDir}/bin/access_summary.awk", checkIfExists: true))
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
                          sort: true, seed: "genotype\tmetric\tvalue\n")
