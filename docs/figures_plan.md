@@ -52,6 +52,8 @@ Not adaptable: Fig. 1b (PCA of replicates and RNA-seq), toeprints and β-galacto
 | C2 | Number and position of uRBS per genotype; Venn of uRBS-containing mRNAs WT / ΔrbfA / ΔksgA (in the style of 30S-seq Fig. 4b) | step 15 |
 | C3 | Per-site 30S/Start percentile, WT vs each mutant (scatter), sites present in only one genotype highlighted | step 15, normalisation decided (README, open questions) |
 | C4 | **Overlap with the 806 uRBS of 30S-seq**: how many are recovered in an independent dataset, by distance to the start codon; *focA* −213 and *skp* as named examples | 30S-seq Table 3 (supplementary, uRBS list) |
+| C5 | Accessibility of the WT sites (uRBS_fdr, uRBS, other sites) against matched background, FarUTR and PreStart: mean P(unpaired), opening energy minus its G+C fit, anti-SD duplex + opening; Mann-Whitney p | **done** (`report/figures.R`, 02/12/2026, from `10_access/`, step 17) |
+| C6 | Anti-SD duplex (step 16) against the energy to open the paired bases (step 17), WT: background binned, uRBS and uRBS_fdr as points, lines of equal dG_total | **done** (`report/figures.R`, 02/12/2026) |
 
 C4 is the strongest validation figure: independent data and protocol, same biological claim. With n = 1 it is presented as recovery, not as a test.
 

@@ -9,6 +9,9 @@
 #   A2  metagene of 5' and 3' ends around the start codon, by footprint length
 #       (NAR Fig. 4A-D): WT in the main figure, every sample in A2_all_samples
 #   A3  initiator vs elongator tRNA reads, 30S and 70S, by genotype (NAR Fig. 5A)
+#   C5  accessibility of the wild-type sites against matched background (step 17)
+#   C6  anti-SD pairing against the energy to open the paired bases (steps 16-17)
+#   C5 and C6 are drawn only when the results have 10_access/ (step 17).
 #
 # Needs R >= 4.1 with ggplot2, data.table and scales; ragg and systemfonts
 # for the PNG files with the report fonts (report/fonts), if installed.
@@ -281,3 +284,127 @@ a3_caption <- paste0(
     ", so the 30S/70S reversal of the NAR depends on the normalisation; the rise of initiator tRNA in the 70S ",
     "fraction of the mutants holds with both. One library per fraction and genotype (n = 1): no statistical test.")
 save_figure(a3_plot, "A3_trna_initiator", 180, 85, a3_caption)
+
+# ---- C5, C6: accessibility of the uRBS (step 17), wild type ----
+# Classes of step 16: uRBS_fdr (uRBS that pass the empirical FDR), uRBS (the
+# 30S-seq rule only), other sites tested, and background windows of the same
+# length and region drawn from the tested 5' regions.
+access_file <- file.path(results, "10_access", "access_sites.tsv")
+if (!file.exists(access_file)) {
+    message("C5, C6 skipped: no 10_access/access_sites.tsv (step 17)")
+} else {
+    class_levels  <- c("background", "site", "uRBS", "uRBS_fdr")
+    class_labels  <- c(background = "Background", site = "Other sites", uRBS = "uRBS\n(rule only)",
+                       uRBS_fdr = "uRBS_fdr")
+    class_colour  <- c(background = "#b9c0ae", site = "#7a7f86", uRBS = "#e09068", uRBS_fdr = "#4a5a22")
+    region_labels <- c(FarUTR = "FarUTR (3' end at -20 or upstream)", PreStart = "PreStart (3' end -19 to +2)")
+
+    acc <- fread(access_file, sep = "\t")[genotype == "WT"]
+    acc[, class := factor(class, levels = class_levels)]
+    summ <- fread(file.path(results, "10_access", "access_summary.tsv"), sep = "\t")[genotype == "WT"]
+    stat <- function(r, c, m) as.numeric(summ[region == r & class == c & metric == m, value])
+    med  <- function(r, c, m) stat(r, c, paste0("median_", m))
+    bgm  <- function(r, m) stat(r, "uRBS_fdr", paste0("median_", m, "_background"))
+    pmw  <- function(r, c, m) stat(r, c, paste0("mann_whitney_p_", m))
+    f2   <- function(x) sprintf("%.2f", x)
+
+    # ---- C5: three measures per class, against the background ----
+    metric_levels <- c("acc", "dG_open_gc", "dG_total")
+    metric_labels <- c(acc        = "Mean P(unpaired) per base\n(higher: more open)",
+                       dG_open_gc = "Opening energy minus\nits G+C fit (kcal/mol)\n(lower: more open)",
+                       dG_total   = "Anti-SD duplex + opening\n(kcal/mol)\n(lower: stronger)")
+    long <- melt(acc, id.vars = c("id", "class", "region"), measure.vars = metric_levels,
+                 variable.name = "metric", value.name = "value")
+    long[, metric := factor(metric, levels = metric_levels)]
+    bg_median <- long[class == "background", .(median = median(value)), by = .(region, metric)]
+    # Mann-Whitney p against the background, above each class
+    lab <- long[class != "background", .(n = .N), by = .(region, metric, class)]
+    lab[, p := mapply(pmw, region, as.character(class), as.character(metric))]
+    lab[, label := paste0("p = ", signif(p, 2))]
+    tops <- long[, .(top = max(value), bottom = min(value)), by = metric]   # one height per row
+    lab <- merge(lab, tops, by = "metric")
+    lab[, y := top + 0.04 * (top - bottom)]
+
+    c5 <- ggplot(long, aes(class, value)) +
+        geom_hline(data = bg_median, aes(yintercept = median), colour = palette_fp[["muted"]],
+                   linewidth = 0.3, linetype = "22") +
+        geom_boxplot(aes(fill = class), outlier.shape = NA, width = 0.6, colour = palette_fp[["fg"]],
+                     linewidth = 0.3, alpha = 0.35) +
+        geom_jitter(data = long[class == "site"], colour = class_colour[["site"]],
+                    width = 0.18, height = 0, size = 0.3, alpha = 0.35) +
+        geom_jitter(data = long[class %in% c("uRBS", "uRBS_fdr")], aes(colour = class),
+                    width = 0.15, height = 0, size = 1.1, alpha = 0.9) +
+        geom_text(data = lab, aes(y = y, label = label), size = 2.4, colour = palette_fp[["fg"]],
+                  family = font_body, vjust = 0) +
+        facet_grid(metric ~ region, scales = "free_y", switch = "y",
+                   labeller = labeller(metric = metric_labels, region = region_labels)) +
+        scale_fill_manual(values = class_colour, guide = "none") +
+        scale_colour_manual(values = class_colour, guide = "none") +
+        scale_x_discrete(labels = class_labels) +
+        scale_y_continuous(expand = expansion(mult = c(0.04, 0.12))) +
+        labs(x = NULL, y = NULL, title = "Accessibility of the upstream 30S binding sites, wild type") +
+        theme_fp() +
+        theme(strip.placement = "outside", strip.text.y.left = element_text(angle = 90, hjust = 0.5),
+              panel.grid.major.x = element_blank(), panel.spacing = unit(4, "mm"))
+
+    nn <- dcast(long[metric == "acc", .N, by = .(region, class)], region ~ class, value.var = "N")
+    c5_caption <- paste0(
+        "C5. Accessibility of the sites of step 15 in the wild type (step 17), against background windows of the ",
+        "same length and region drawn from the 5' regions tested (step 16, 10 per site). Each gene's 5' region is ",
+        "folded locally with RNAplfold (ViennaRNA 2.7.0, -W 150 -L 100) from its TSS to +150 in the ORF. Top: mean ",
+        "probability that each base of the window is unpaired. Middle: energy to open the whole window minus the ",
+        "value its G+C and length predict (least squares on the background windows of the same region): the ",
+        "composition control. Bottom: duplex with the anti-SD (3' end of the 16S rRNA, RNAduplex) plus the ",
+        "energy to open the paired bases. Boxes: quartiles and whiskers; points: one site each; dashed line: ",
+        "background median; p: two-sided Mann-Whitney against the background. Windows per class: ",
+        paste0(nn$region, " background ", format(nn$background, big.mark = ","), ", other sites ", nn$site,
+               ", uRBS ", nn$uRBS, ", uRBS_fdr ", nn$uRBS_fdr, collapse = "; "),
+        ". The FarUTR uRBS_fdr sites are less open than background (median ", f2(med("FarUTR", "uRBS_fdr", "acc")),
+        " against ", f2(bgm("FarUTR", "acc")), "), as much as their G+C predicts; the PreStart uRBS_fdr sites are ",
+        "somewhat more open than their composition predicts (", f2(med("PreStart", "uRBS_fdr", "dG_open_gc")),
+        " against ", f2(bgm("PreStart", "dG_open_gc")), " kcal/mol). One library per fraction (n = 1); the ",
+        "background is matched in region, not in distance to the TSS. {D}rbfA and {D}ksgA (3 uRBS_fdr each) are ",
+        "not drawn: see 10_access/access_summary.tsv.")
+    save_figure(c5, "C5_accessibility_WT", 180, 170, c5_caption)
+
+    # ---- C6: anti-SD duplex against the energy to open its bases ----
+    # dG_total = duplex + opening: the dotted lines are equal dG_total.
+    xlim6 <- c(-12, 1); ylim6 <- c(0, 12)
+    pts <- acc[class %in% c("uRBS", "uRBS_fdr")]
+    iso <- data.table(total = seq(-8, 8, 4))
+    # label each line where it leaves the panel: left edge, else right edge
+    iso[, `:=`(lx = fifelse(total - xlim6[1] <= ylim6[2], xlim6[1], xlim6[2]),
+               ly = fifelse(total - xlim6[1] <= ylim6[2], total - xlim6[1], total - xlim6[2]))]
+    iso[, label := paste0(fifelse(total > 0, "+", ""), total)]
+    c6 <- ggplot(acc[class == "background"], aes(dG, dG_open_pair)) +
+        geom_bin_2d(binwidth = c(0.5, 0.5)) +
+        scale_fill_gradient(low = "#eef0e8", high = "#6f7764", name = "Background\nwindows") +
+        geom_abline(data = iso, aes(intercept = total, slope = -1), colour = palette_fp[["muted"]],
+                    linewidth = 0.25, linetype = "13") +
+        geom_label(data = iso, aes(lx, ly, label = label), inherit.aes = FALSE, size = 2.3,
+                   colour = palette_fp[["muted"]], fill = palette_fp[["surface"]], label.size = 0,
+                   label.padding = unit(0.6, "mm"), family = font_body) +
+        geom_point(data = pts, aes(colour = class), size = 1.4, alpha = 0.9) +
+        scale_colour_manual(values = class_colour, labels = class_labels, name = NULL) +
+        facet_wrap(~ region, labeller = as_labeller(region_labels)) +
+        coord_cartesian(xlim = xlim6, ylim = ylim6) +
+        labs(x = "Duplex with the anti-SD (kcal/mol; lower: stronger pairing)",
+             y = "Energy to open the paired bases (kcal/mol)",
+             title = "Pairing with the anti-SD and the cost of opening it, wild type") +
+        theme_fp() +
+        theme(legend.position = "right", panel.spacing = unit(5, "mm"),
+              legend.title = element_text(size = 8))
+    shown <- acc[class %in% c("background", "uRBS", "uRBS_fdr")]
+    off <- shown[dG < xlim6[1] | dG > xlim6[2] | dG_open_pair < ylim6[1] | dG_open_pair > ylim6[2], .N]
+    c6_caption <- paste0(
+        "C6. The two parts of dG_total (C5, bottom) for each window of the wild type: the duplex with the anti-SD ",
+        "(step 16, RNAduplex) and the energy to open the paired bases in the folded 5' region (step 17, RNAplfold). ",
+        "Grey: background windows, binned; points: uRBS (rule only) and uRBS_fdr. Dotted lines: equal dG_total ",
+        "(duplex + opening, labelled in kcal/mol); a site down and to the left pairs strongly at little ",
+        "cost. Median dG_total, uRBS_fdr against background: FarUTR ", f2(med("FarUTR", "uRBS_fdr", "dG_total")),
+        " against ", f2(bgm("FarUTR", "dG_total")), " (p = ", signif(pmw("FarUTR", "uRBS_fdr", "dG_total"), 2),
+        "), PreStart ", f2(med("PreStart", "uRBS_fdr", "dG_total")), " against ", f2(bgm("PreStart", "dG_total")),
+        " (p = ", signif(pmw("PreStart", "uRBS_fdr", "dG_total"), 2), "). ", off, " of the windows drawn fall ",
+        "outside the axes. One library per fraction (n = 1).")
+    save_figure(c6, "C6_pairing_opening_WT", 180, 90, c6_caption)
+}
