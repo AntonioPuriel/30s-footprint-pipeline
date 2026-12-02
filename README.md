@@ -185,9 +185,12 @@ nextflow run . -profile test -stub-run
 
 ```bash
 Rscript report/figures.R results            # writes results/figures/
+# B3 needs the RegulonDB transcription units (operons):
+curl -o data/reference/RegulonDB_TUSet.gff3 https://regulondb.ccg.unam.mx/media/raw/gff3/TUSet.gff3
+Rscript report/figures.R results results/figures data/reference/RegulonDB_TUSet.gff3
 ```
 
-Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: olive, rust and grey on light surfaces, titles in Literata and text in IBM Plex Sans (`report/fonts/`, SIL OFL 1.1, used for the PNG files; the PDF files use them only if they are installed on the system). Written so far: A1 (footprint lengths), A2 (metagene of footprint ends, WT and all samples), A3 (initiator vs elongator tRNA), C5 (accessibility of the WT sites, step 17) and C6 (anti-SD pairing against the cost of opening it, steps 16–17); C5 and C6 are drawn only when the results have `10_access/`.
+Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: olive, rust and grey on light surfaces, titles in Literata and text in IBM Plex Sans (`report/fonts/`, SIL OFL 1.1, used for the PNG files; the PDF files use them only if they are installed on the system). Written so far: A1 (footprint lengths), A2 (metagene of footprint ends, WT and all samples), A3 (initiator vs elongator tRNA), B1 (where the reads go), B2 (coverage along named genes; needs `07_start_windows/per_sample/`), B3 (mean coverage around the start of first genes of operons; needs the TUSet), B4 (2D map of footprint ends and its projections), B5 (30S-enriched sites by region), B6 (sites ranked by 30S/70S, positions of the uRBS), C5 (accessibility of the WT sites, step 17) and C6 (anti-SD pairing against the cost of opening it, steps 16–17); C5 and C6 are drawn only when the results have `10_access/`.
 
 ### Outputs
 
