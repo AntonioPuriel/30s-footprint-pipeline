@@ -1,8 +1,10 @@
 #!/usr/bin/env Rscript
 # Figures from the pipeline results (docs/figures_plan.md).
 #
-# Usage: Rscript report/figures.R <results dir> [<output dir>]
+# Usage: Rscript report/figures.R <results dir> [<output dir>] [<RegulonDB TUSet.gff3>]
 #   output dir: <results dir>/figures by default
+#   TUSet.gff3: RegulonDB transcription units, for B3 (first genes of operons);
+#   B3 is skipped without it. A tu_source.txt next to it (date, md5) goes in the caption.
 #
 # Writes each figure as PDF and PNG, with a caption in <id>.caption.txt.
 #   A1  footprint length density, 30S and 70S, one line per genotype (NAR Fig. 3C, D)
@@ -12,6 +14,7 @@
 #   B1  where the reads go: ncRNA, genome and start-window regions (30S-seq Fig. 1c)
 #   B2  coverage along named genes, 30S over 70S, wild type (30S-seq Figs. 1d-e, 3d, 3g, 4c, 4f);
 #       needs 07_start_windows/per_sample/*.reads_at_starts.tsv.gz
+#   B3  mean footprint coverage around the start codon of first genes of operons (30S-seq Fig. 1f)
 #   B4  2D map of footprint 5' vs 3' ends around start codons, and its projections (30S-seq Fig. 2)
 #   B5  sites with 30S/70S >= 5 by region (30S-seq Ext. Data Fig. 7)
 #   B6  wild-type sites ranked by 30S/70S, and positions of the uRBS (30S-seq Figs. 3e-f, 4a)
@@ -29,7 +32,7 @@ suppressPackageStartupMessages({
 })
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>]")
+if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>]")
 results <- normalizePath(args[1], mustWork = TRUE)
 outdir  <- if (length(args) >= 2) args[2] else file.path(results, "figures")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
@@ -372,13 +375,20 @@ save_figure(b1, "B1_read_fates", 180, 95, b1_caption)
 b2_genes <- c("sodB", "tisB", "focA", "skp", "alx", "ucpA")
 b2_from  <- -250
 reads_file <- function(s) file.path(results, "07_start_windows", "per_sample", paste0(s, ".reads_at_starts.tsv.gz"))
+# Per-read tables of step 14, read once (B2, B3). gzfile(): fread needs R.utils to read .gz
+reads_cache <- new.env()
+get_reads <- function(s) {
+    if (!exists(s, envir = reads_cache)) {
+        assign(s, as.data.table(read.delim(gzfile(reads_file(s)), stringsAsFactors = FALSE)), envir = reads_cache)
+    }
+    get(s, envir = reads_cache)
+}
 b2_samples <- c("30S_WT", "70S_WT")
 if (!all(file.exists(reads_file(b2_samples)))) {
     message("B2 skipped: no 07_start_windows/per_sample/*.reads_at_starts.tsv.gz")
 } else {
     cover <- rbindlist(lapply(b2_samples, function(s) {
-        # gzfile(): fread needs R.utils to read .gz
-        r <- as.data.table(read.delim(gzfile(reads_file(s)), stringsAsFactors = FALSE))[gene %in% b2_genes]
+        r <- get_reads(s)[gene %in% b2_genes]
         r[, i := .I]
         pos <- r[, .(pos = seq(end5, end3)), by = .(gene, i)]
         pos[, .(reads = .N), by = .(gene, pos)][, sample := s]
@@ -437,6 +447,86 @@ if (!all(file.exists(reads_file(b2_samples)))) {
         "no band. Peak 30S coverage: ", paste0(nreads$gene, " ", sprintf("%.0f", nreads$peak), collapse = ", "),
         " RPM: tisB and focA have few reads in these data.")
     save_figure(b2, "B2_gene_profiles_WT", 180, 150, b2_caption)
+}
+
+# ---- B3: global footprint around the start codon (30S-seq Fig. 1f) ----
+# First genes of operons: genes that are the first gene of at least one
+# RegulonDB transcription unit and lie inside no other unit of the same strand
+# (so that their 5'UTR is not the end of an upstream gene). Genes with at
+# least b3_min_tir 30S reads at the TIR (PreStart + Start) of their genotype.
+# Each gene's coverage is scaled to sum 1 over the window, then averaged:
+# every gene weighs the same.
+b3_min_tir <- 15
+b3_range   <- c(-100, 100)
+tu_file    <- if (length(args) >= 3) args[3] else ""
+all_samples <- unique(read_table("07_start_windows", "gene_regions.tsv")$sample)
+if (tu_file == "" || !file.exists(tu_file) || !all(file.exists(reads_file(all_samples)))) {
+    message("B3 skipped: give the RegulonDB TUSet.gff3 as third argument (and the per-read tables of step 14)")
+} else {
+    tu <- fread(tu_file, sep = "\t", header = FALSE)[grepl("FirstGene=", V9)]
+    tu[, first := sub("\\(.*", "", sub(".*FirstGene=", "", V9))]
+    bed <- fread(file.path(results, "07_start_windows", "start_windows.bed"), sep = "\t", header = FALSE,
+                 col.names = c("chrom", "from", "to", "gene", "start0", "strand", "locus_tag"))
+    bed[, start := start0 + 1]
+    # a gene is internal when its start codon lies in a unit of its strand that it does not lead
+    inside <- tu[bed, on = .(V7 = strand), allow.cartesian = TRUE, nomatch = 0L,
+                 .(gene = i.gene, internal = i.start >= x.V4 & i.start <= x.V5 & i.gene != x.first)]
+    internal  <- unique(inside[internal == TRUE, gene])
+    first_ops <- intersect(setdiff(unique(tu$first), internal), bed$gene)
+
+    gr  <- read_table("07_start_windows", "gene_regions.tsv")
+    tir <- gr[subunit == "30S" & gene %in% first_ops & PreStart + Start >= b3_min_tir, .(genotype, gene)]
+    b3 <- rbindlist(lapply(all_samples, function(s) {
+        geno  <- unique(gr[sample == s, genotype])
+        genes <- tir[genotype == geno, gene]
+        r <- get_reads(s)[gene %in% genes & end3 >= b3_range[1] & end5 <= b3_range[2]]
+        r[, `:=`(a = pmax(end5, b3_range[1]), b = pmin(end3, b3_range[2]))]
+        # coverage by difference: +1 at the 5' end, -1 one past the 3' end
+        ev <- rbind(r[, .(gene, pos = a, d = 1L)], r[, .(gene, pos = b + 1L, d = -1L)])
+        ev <- ev[, .(d = sum(d)), by = .(gene, pos)]
+        grid <- CJ(gene = genes, pos = b3_range[1]:(b3_range[2] + 1))
+        cov <- merge(grid, ev, by = c("gene", "pos"), all.x = TRUE)
+        cov[is.na(d), d := 0L]
+        setorder(cov, gene, pos)
+        cov[, depth := cumsum(d), by = gene]
+        cov <- cov[pos <= b3_range[2]]
+        cov[, share := depth / sum(depth), by = gene]
+        cov <- cov[is.finite(share)]
+        cov[, .(share = mean(share)), by = pos][, sample := s]
+    }))
+    b3 <- merge(b3, unique(gr[, .(sample, subunit, genotype)]), by = "sample")
+    b3[, genotype := as_genotype(genotype)]
+    b3_plot <- ggplot(b3, aes(pos, share, colour = genotype, linetype = genotype)) +
+        annotate("rect", xmin = 0, xmax = b3_range[2], ymin = -Inf, ymax = Inf, fill = palette_fp[["soft"]],
+                 alpha = 0.5) +
+        geom_vline(xintercept = -19.5, colour = palette_fp[["muted"]], linewidth = 0.25, linetype = "13") +
+        geom_line(linewidth = 0.5) +
+        facet_wrap(~ subunit, ncol = 1, scales = "free_y", labeller = as_labeller(fraction_labels)) +
+        scale_colour_manual(values = genotype_colour, labels = genotype_expr, name = NULL) +
+        scale_linetype_manual(values = genotype_line, labels = genotype_expr, name = NULL) +
+        scale_x_continuous(breaks = seq(b3_range[1], b3_range[2], 20), expand = expansion(mult = 0.02)) +
+        scale_y_continuous(labels = percent_format(accuracy = 0.1), expand = expansion(mult = c(0, 0.05))) +
+        labs(x = "Position relative to the start codon (nt)", y = "Mean coverage (% of each gene's window)",
+             title = "Footprint coverage around the start codon of first genes of operons") +
+        theme_fp()
+    tu_src  <- file.path(dirname(tu_file), "tu_source.txt")
+    tu_when <- if (file.exists(tu_src)) sub("^downloaded *: *", "", grep("^downloaded", readLines(tu_src), value = TRUE)) else "date unknown"
+    ng <- tir[, .N, by = genotype][order(match(genotype, genotype_levels))]
+    b3_caption <- paste0(
+        "B3. Mean footprint coverage around the start codon of the first genes of operons, adapted from ",
+        "Jagodnik et al. 2025 (30S-seq), Fig. 1f. First genes of operons: genes that lead at least one ",
+        "RegulonDB transcription unit (TUSet.gff3, downloaded ", tu_when, ") and lie inside no other unit of the ",
+        "same strand: ", length(first_ops), " genes with a start window. Of these, the genes with at least ",
+        b3_min_tir, " 30S reads at the translation initiation region (PreStart + Start, step 14) in each genotype: ",
+        paste0(genotype_labels[ng$genotype], " ", ng$N, collapse = ", "),
+        "; the 70S line of each genotype uses the same genes. Each read covers its bases from 5' to 3' end; each ",
+        "gene's coverage is scaled to sum 1 over ", b3_range[1], " to +", b3_range[2], " nt and the genes are ",
+        "averaged, so every gene weighs the same. Shaded: the ORF; dotted line: the FarUTR / PreStart boundary ",
+        "for 3' ends (-20). The genes are chosen by their reads at the TIR, so part of the peak there comes from ",
+        "the selection, as in 30S-seq; in the shallow mutant libraries only genes with many TIR reads pass, which ",
+        "raises their peak: compare the shapes, not the heights. 30S-seq used EcoCyc operons and the T-30S fraction; here RegulonDB and the whole 30S ",
+        "fraction, one library per fraction and genotype (n = 1).")
+    save_figure(b3_plot, "B3_global_footprint", 160, 120, b3_caption)
 }
 
 # ---- B4: 2D map of footprint 5' and 3' ends (30S-seq Fig. 2) ----
