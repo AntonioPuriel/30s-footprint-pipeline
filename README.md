@@ -2,7 +2,7 @@
 
 Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S binding sites (uRBS). Built and run on public data (*E. coli* K-12 MG1655).
 
-> **Status (02/12/2026):** prototype. Steps 7–13 are written and tested by stub runs; steps 14–20 are planned.
+> **Status (02/12/2026):** prototype. Steps 7–14 are written and tested by stub runs; steps 15–20 are planned.
 
 ## Workflow
 
@@ -40,7 +40,7 @@ flowchart TD
         S11["11 · Footprint QC<br/>length distributions"]
         S12["12 · Pileups<br/>5', 3' and coverage per strand"]
         S13["13 · Tracks<br/>bigWig for IGV"]
-        S14["14 · Windows<br/>around annotated start codons"]
+        S14["14 · Start windows<br/>per-read 5' and 3' offsets,<br/>regions, metagene tables"]
         S15["15 · uRBS calling<br/>30S ≥ Start and 30S/70S ≥ 5<br/>empirical FDR"]
         S16["16 · uSD / anti-SD<br/>RNAduplex"]
         S17["17 · Accessibility<br/>RNAplfold"]
@@ -63,8 +63,8 @@ flowchart TD
 
     S11 & S13 & S20 --> OUT[["results/<br/>reports, BAM, bigWig, candidates,<br/>run_info.txt, run_all_report.txt"]]
 
-    class P0,P3,REF,S7,S8,S9,S11,S12,S13 done
-    class S10,S14,S15,S16,S17,S18,S19,S20 planned
+    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14 done
+    class S10,S15,S16,S17,S18,S19,S20 planned
     class G1,G2 gate
     class P1,P2,OUT data
 ```
@@ -133,7 +133,7 @@ With n = 1 this is a **hypothesis to generate candidates**, not a result.
 | 11 | Footprint QC | length distributions, 30S vs 70S | 30S ~14 nt, 70S ~15/30/40 nt |
 | 12 | Pileups and ends | 5′, 3′ and full coverage | the full pileup is kept, not only the 3′ end |
 | 13 | Tracks | bigWig (+ igv.js session, planned) | — |
-| 14 | Windows | around annotated start codons | — |
+| 14 | Windows | reads around annotated start codons (−300 to +100): 5′ and 3′ offsets, regions FarUTR / PreStart / Start / ORF (30S-seq definitions), metagene and 2D tables | no TSS yet: FarUTR = window upstream of −20 |
 | 15 | uRBS calling | 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 | empirical FDR with random windows; no replicates |
 | 16 | uSD / anti-SD | hybridisation with the anti-SD (ViennaRNA RNAduplex) | — |
 | 17 | Accessibility | RNAplfold | — |
@@ -185,6 +185,7 @@ nextflow run . -profile test -stub-run
 | `04_footprint_qc/` | `footprint_lengths.tsv`, `footprint_lengths_report.txt` |
 | `05_pileup/` | bedGraph: 5′, 3′ and coverage, per strand |
 | `06_tracks/` | bigWig |
+| `07_start_windows/` | `start_windows.bed`; `gene_regions.tsv` (reads per gene and region); `metagene_5p.tsv`, `metagene_3p.tsv` (reads per length and offset); `ends_2d.tsv` (5′ vs 3′ offsets); `per_sample/` with the per-read tables |
 | `reports/` | `read_summary.tsv`: reads kept at each step |
 | `pipeline_info/` | `software_versions.tsv`, execution report and trace |
 | `run_info.txt` | pipeline version, reference, parameters |

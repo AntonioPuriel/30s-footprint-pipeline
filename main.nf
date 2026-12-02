@@ -1,8 +1,8 @@
 #!/usr/bin/env nextflow
 /*
  * 30s-footprint-pipeline: 30S and 70S ribosome footprints in bacteria
- * Steps 7-13 of the workflow: trimming, rRNA removal, alignment, footprint QC,
- * pileups and tracks. Steps 14-20 (windows around start codons, uRBS calling,
+ * Steps 7-14 of the workflow: trimming, ncRNA removal, alignment, footprint QC,
+ * pileups, tracks and reads around start codons. Steps 15-20 (uRBS calling,
  * anti-SD, accessibility, motifs, prioritisation) come next.
  * Author: Antonio Puriel Hernández
  */
@@ -16,6 +16,7 @@ include { ALIGN                                   } from './modules/align'
 include { FOOTPRINT_LENGTHS; LENGTH_SUMMARY       } from './modules/footprint_lengths'
 include { PILEUP                                  } from './modules/pileup'
 include { BIGWIG                                  } from './modules/bigwig'
+include { START_WINDOWS; READ_TABLE               } from './modules/start_windows'
 
 workflow {
 
@@ -74,6 +75,22 @@ workflow {
     // ---- Steps 12-13: pileups and tracks ----
     PILEUP(ALIGN.out.bam)
     BIGWIG(PILEUP.out.bedgraph, PREPARE_REFERENCE.out.sizes)
+
+    // ---- Step 14: reads around the annotated start codons ----
+    START_WINDOWS(PREPARE_REFERENCE.out.sizes, gff, file("${projectDir}/bin/start_windows.awk", checkIfExists: true))
+    READ_TABLE(ALIGN.out.bam, START_WINDOWS.out.bed, file("${projectDir}/bin/read_table.awk", checkIfExists: true))
+    def windows_dir = "${params.outdir}/07_start_windows"
+    READ_TABLE.out.regions
+        .collectFile(name: 'gene_regions.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+    READ_TABLE.out.metagene_5p
+        .collectFile(name: 'metagene_5p.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+    READ_TABLE.out.metagene_3p
+        .collectFile(name: 'metagene_3p.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+    READ_TABLE.out.ends_2d
+        .collectFile(name: 'ends_2d.tsv', keepHeader: true, skip: 1, sort: true, storeDir: windows_dir)
+    READ_TABLE.out.metrics
+        .collectFile(name: 'start_windows_summary.tsv', storeDir: "${params.outdir}/reports",
+                     sort: true, seed: "sample\tmetric\treads\n")
 
     // ---- Reads kept at each step, one line per sample and step ----
     CUTADAPT.out.metrics
