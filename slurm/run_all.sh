@@ -246,6 +246,14 @@ report="$BASE/results/run_all_report.txt"
             }' OFS='\t' "$BASE/results/10_access/access_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
         echo
     fi
+    if [ -f "$BASE/results/11_motifs/motif_summary.tsv" ]; then
+        echo "== De novo motifs, STREME (11_motifs/motif_summary.tsv; sets in motif_sets.tsv)"
+        echo "   controls: background (same length and region), background_gc (also G+C), shuffled (dinucleotides)"
+        echo "   significant motifs (E <= params.motif_evalue); sd_like: AGGA/GGAG/GAGG; au_rich: mean A+U >= 0.65"
+        awk -F'\t' 'NR == 1 || $9 == "yes" { print $1, $2, $3, $5, $7, $8, $10, $12 }' OFS='\t' \
+            "$BASE/results/11_motifs/motif_summary.tsv"
+        echo
+    fi
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
 } > "$report"

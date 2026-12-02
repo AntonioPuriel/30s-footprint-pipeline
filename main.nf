@@ -20,6 +20,7 @@ include { START_WINDOWS; READ_TABLE               } from './modules/start_window
 include { ASSIGN_TSS; CALL_URBS; RAREFY_URBS; COMPARE_SITES } from './modules/urbs'
 include { USD_PAIRING                             } from './modules/usd'
 include { ACCESSIBILITY                           } from './modules/access'
+include { MOTIFS                                  } from './modules/motifs'
 
 workflow {
 
@@ -144,6 +145,11 @@ workflow {
         ACCESSIBILITY(fasta, ASSIGN_TSS.out.genes, USD_PAIRING.out.sites,
                       file("${projectDir}/bin/access_context.awk", checkIfExists: true),
                       file("${projectDir}/bin/access_summary.awk", checkIfExists: true))
+
+        // ---- Step 18: de novo motifs in the sites ----
+        MOTIFS(USD_PAIRING.out.sites,
+               file("${projectDir}/bin/motif_sets.awk", checkIfExists: true),
+               file("${projectDir}/bin/motif_summary.awk", checkIfExists: true))
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
                          sort: true, seed: "genotype\tmetric\tvalue\n")
