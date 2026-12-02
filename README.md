@@ -41,7 +41,7 @@ flowchart TD
         S12["12 · Pileups<br/>5', 3' and coverage per strand"]
         S13["13 · Tracks<br/>bigWig for IGV"]
         S14["14 · Start windows<br/>per-read 5' and 3' offsets,<br/>regions, metagene tables"]
-        S15["15 · uRBS calling<br/>30S ≥ Start and 30S/70S ≥ 5<br/>empirical FDR"]
+        S15["15 · uRBS calling<br/>RegulonDB TSS, 30S peaks in the 5′UTR<br/>30S ≥ Start and 30S/70S ≥ 5"]
         S16["16 · uSD / anti-SD<br/>RNAduplex"]
         S17["17 · Accessibility<br/>RNAplfold"]
         S18["18 · Motifs<br/>STREME / MEME"]
@@ -63,8 +63,8 @@ flowchart TD
 
     S11 & S13 & S20 --> OUT[["results/<br/>reports, BAM, bigWig, candidates,<br/>run_info.txt, run_all_report.txt"]]
 
-    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14 done
-    class S10,S15,S16,S17,S18,S19,S20 planned
+    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15 done
+    class S10,S16,S17,S18,S19,S20 planned
     class G1,G2 gate
     class P1,P2,OUT data
 ```
@@ -133,8 +133,8 @@ With n = 1 this is a **hypothesis to generate candidates**, not a result.
 | 11 | Footprint QC | length distributions, 30S vs 70S | 30S ~14 nt, 70S ~15/30/40 nt |
 | 12 | Pileups and ends | 5′, 3′ and full coverage | the full pileup is kept, not only the 3′ end |
 | 13 | Tracks | bigWig (+ igv.js session, planned) | — |
-| 14 | Windows | reads around annotated start codons (−300 to +100): 5′ and 3′ offsets, regions FarUTR / PreStart / Start / ORF (30S-seq definitions), metagene and 2D tables | no TSS yet: FarUTR = window upstream of −20 |
-| 15 | uRBS calling | 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 | empirical FDR with random windows; no replicates |
+| 14 | Windows | reads around annotated start codons (−400 to +100): 5′ and 3′ offsets, regions FarUTR / PreStart / Start / ORF (30S-seq definitions), metagene and 2D tables | regions from the start codon only: the TSS comes in step 15 |
+| 15 | uRBS calling | 5′ region from the farthest confirmed RegulonDB TSS (≤ 400 nt), cut at an upstream CDS; peaks of 30S coverage from upstream reads (≥ 10 % of the Start reads), sites of 15–45 nt; uRBS = 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 (RPM, pseudocount 1) **and** ≥ 10 30S reads | genes tested need ≥ 10 30S Start reads: far fewer in the shallow mutant libraries; empirical FDR not written yet; no replicates |
 | 16 | uSD / anti-SD | hybridisation with the anti-SD (ViennaRNA RNAduplex) | — |
 | 17 | Accessibility | RNAplfold | — |
 | 18 | Motifs | STREME / MEME | composition-matched background |
@@ -163,10 +163,11 @@ The first launch downloads the data and the reference, writes `data/read_inspect
 ```bash
 nextflow run AntonioPuriel/30s-footprint-pipeline -profile docker \
     --input samplesheet.csv --genome_fasta genome.fna --genome_gff genome.gff \
-    --adapter TGGAATTCTCGGGTGCCAAGGAACTC
+    --adapter TGGAATTCTCGGGTGCCAAGGAACTC \
+    --tss_gff PromoterSet.gff3
 ```
 
-Samplesheet columns: `sample,fastq,subunit,genotype` (subunit: `30S` or `70S`). The `docker` and `singularity` profiles build containers from each process's conda packages with Wave.
+Samplesheet columns: `sample,fastq,subunit,genotype` (subunit: `30S` or `70S`). Step 15 needs a 30S and a 70S library per genotype and the transcription start sites in GFF3: for *E. coli* K-12 MG1655, RegulonDB `https://regulondb.ccg.unam.mx/media/raw/gff3/PromoterSet.gff3` (NC_000913.3 coordinates; `slurm/run_all.sh` downloads it once and records its date and md5). Without `--tss_gff` step 15 is skipped. The `docker` and `singularity` profiles build containers from each process's conda packages with Wave.
 
 ### Test
 
@@ -196,7 +197,8 @@ Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: 
 | `05_pileup/` | bedGraph: 5′, 3′ and coverage, per strand |
 | `06_tracks/` | bigWig |
 | `07_start_windows/` | `start_windows.bed`; `gene_regions.tsv` (reads per gene and region); `metagene_5p.tsv`, `metagene_3p.tsv` (reads per length and offset); `ends_2d.tsv` (5′ vs 3′ offsets); `per_sample/` with the per-read tables |
-| `reports/` | `read_summary.tsv`: reads kept at each step |
+| `08_urbs/` | `gene_tss.tsv` (TSS and 5′ region of each gene), `urbs_sites.tsv` (every site tested, with counts, ratios and the uRBS call), `per_genotype/` |
+| `reports/` | `read_summary.tsv`: reads kept at each step; `urbs_summary.tsv`: genes tested, sites and uRBS per genotype |
 | `pipeline_info/` | `software_versions.tsv`, execution report and trace |
 | `run_info.txt` | pipeline version, reference, parameters |
 
@@ -217,8 +219,8 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 
 1. ~~Read the methods of the NAR study~~ (done 02/12/2026: see *Methods of the source study*).
 2. ~~Repository skeleton: `main.nf`, `nextflow.config`, `modules/`, `slurm/run_all.sh`, CI with stub runs~~ (done 02/12/2026: steps 7–9 and 11–13).
-3. First launch on Pyrene: read inspection (adapter, lengths, UMIs) and steps 7–13 end to end with the 6 samples. First report: QC and lengths. Check that 12–14 nt reads align.
-4. Steps 14–15 (uRBS calling). Check that known sites come out.
+3. ~~First launch on Pyrene: read inspection (adapter, lengths, UMIs) and steps 7–13 end to end with the 6 samples~~ (done 02/12/2026: TruSeq Small RNA adapter in 94–97 % of reads, no UMIs; 12–14 nt reads align).
+4. Steps 14–15 (uRBS calling): written 02/12/2026, TSS from RegulonDB. Still to do: empirical FDR, and a normalisation that makes the mutants comparable. Positive controls: *focA* has too few reads in these data (8 in 30S WT) to be tested.
 5. Steps 16–20 and the full report.
 
 ## Open questions

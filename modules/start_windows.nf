@@ -44,7 +44,7 @@ process READ_TABLE {
     path awk_script // bin/read_table.awk
 
     output:
-    path "${meta.id}.reads_at_starts.tsv.gz", emit: reads
+    tuple val(meta), path("${meta.id}.reads_at_starts.tsv.gz"), emit: reads
     path "${meta.id}.gene_regions.tsv",       emit: regions
     path "${meta.id}.metagene_5p.tsv",        emit: metagene_5p
     path "${meta.id}.metagene_3p.tsv",        emit: metagene_3p

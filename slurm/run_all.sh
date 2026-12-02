@@ -43,6 +43,7 @@ export NXF_OPTS='-Xms512m -Xmx3g'
 
 REFERENCE_URL=https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2
 REFERENCE=GCF_000005845.2_ASM584v2
+TSS_URL=https://regulondb.ccg.unam.mx/media/raw/gff3/PromoterSet.gff3
 
 cd "$BASE"
 echo "== $(date '+%F %T') run_all.sh, job ${SLURM_JOB_ID:-local}, in $BASE"
@@ -102,6 +103,28 @@ if [ ! -s "$fasta" ] || [ ! -s "$gff" ]; then
         gunzip -c "${REFERENCE}_genomic.gff.gz" > "$REFERENCE.gff"
     )
 fi
+
+# ---- Transcription start sites (step 15): RegulonDB PromoterSet.gff3 ----
+# Same coordinates as the reference (NC_000913.3). RegulonDB publishes no
+# checksum and updates the file between releases: it is downloaded once and
+# kept, with the date and its md5 in tss_source.txt, so that later runs use
+# the same file. Delete both to update it.
+tss_gff="$DATA/reference/RegulonDB_PromoterSet.gff3"
+if [ ! -s "$tss_gff" ]; then
+    echo "downloading the TSS from RegulonDB"
+    curl -fsSL --retry 3 -o "$tss_gff" "$TSS_URL"
+    if ! grep -q 'transcription_start_site' "$tss_gff"; then
+        echo "STOP: $TSS_URL did not return a GFF3 of TSS" >&2
+        exit 1
+    fi
+    {
+        echo "source     : $TSS_URL"
+        echo "downloaded : $(date '+%F %T')"
+        echo "md5        : $(md5sum "$tss_gff" | cut -d' ' -f1)"
+        echo "TSS        : $(grep -c 'transcription_start_site' "$tss_gff")"
+    } > "$DATA/reference/tss_source.txt"
+fi
+cat "$DATA/reference/tss_source.txt"
 
 # ---- Read inspection: adapter, read lengths and random bases at the ends ----
 # 50,000 reads per library. pipefail is off here: awk stops reading early.
@@ -164,6 +187,7 @@ nextflow run "$REPO" \
     --input "$samplesheet" \
     --genome_fasta "$fasta" \
     --genome_gff "$gff" \
+    --tss_gff "$tss_gff" \
     --outdir "$BASE/results"
 
 # ---- Short report, to download with FileZilla ----
@@ -181,6 +205,9 @@ report="$BASE/results/run_all_report.txt"
     echo
     echo "== Reads around start codons (reports/start_windows_summary.tsv)"
     sorted_table "$BASE/results/reports/start_windows_summary.tsv"
+    echo
+    echo "== Upstream 30S binding sites (reports/urbs_summary.tsv; TSS $(grep '^downloaded' "$DATA/reference/tss_source.txt"))"
+    sorted_table "$BASE/results/reports/urbs_summary.tsv"
     echo
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
