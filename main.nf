@@ -17,7 +17,7 @@ include { FOOTPRINT_LENGTHS; LENGTH_SUMMARY       } from './modules/footprint_le
 include { PILEUP                                  } from './modules/pileup'
 include { BIGWIG                                  } from './modules/bigwig'
 include { START_WINDOWS; READ_TABLE               } from './modules/start_windows'
-include { ASSIGN_TSS; CALL_URBS                   } from './modules/urbs'
+include { ASSIGN_TSS; CALL_URBS; RAREFY_URBS; COMPARE_SITES } from './modules/urbs'
 
 workflow {
 
@@ -133,6 +133,37 @@ workflow {
                          storeDir: "${params.outdir}/08_urbs")
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
+                         sort: true, seed: "genotype\tmetric\tvalue\n")
+
+        // ---- Genotype comparison: every genotype against --urbs_reference ----
+        // Rarefaction (number of uRBS at matched depth) and the reference
+        // uRBS_fdr sites counted in each genotype (strength).
+        reference = pairs.filter { genotype, _t30, _n30, _t70, _n70 -> genotype == params.urbs_reference }
+        others    = pairs.filter { genotype, _t30, _n30, _t70, _n70 -> genotype != params.urbs_reference }
+        RAREFY_URBS(
+            others
+                .map { genotype, _t30, n30, _t70, n70 -> tuple(genotype, n30, n70) }
+                .combine(reference),
+            ASSIGN_TSS.out.genes,
+            file("${projectDir}/bin/downsample.awk", checkIfExists: true),
+            file("${projectDir}/bin/call_urbs.awk", checkIfExists: true))
+        RAREFY_URBS.out.table
+            .collectFile(name: 'rarefaction.tsv', keepHeader: true, skip: 1, sort: true,
+                         storeDir: "${params.outdir}/08_urbs/genotypes")
+        ref_sites = CALL_URBS.out.sites
+            .filter { f -> f.name == "${params.urbs_reference}.urbs_sites.tsv" }
+            .first()
+        COMPARE_SITES(
+            others
+                .map { genotype, t30, _n30, _t70, _n70 -> tuple(genotype, t30) }
+                .combine(reference.map { genotype, t30, _n30, _t70, _n70 -> tuple(genotype, t30) }),
+            ref_sites,
+            file("${projectDir}/bin/compare_sites.awk", checkIfExists: true))
+        COMPARE_SITES.out.sites
+            .collectFile(name: 'site_comparison.tsv', keepHeader: true, skip: 1, sort: true,
+                         storeDir: "${params.outdir}/08_urbs/genotypes")
+        COMPARE_SITES.out.metrics
+            .collectFile(name: 'genotype_comparison.tsv', storeDir: "${params.outdir}/reports",
                          sort: true, seed: "genotype\tmetric\tvalue\n")
     }
     else {

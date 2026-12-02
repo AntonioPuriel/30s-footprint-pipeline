@@ -209,6 +209,14 @@ report="$BASE/results/run_all_report.txt"
     echo "== Upstream 30S binding sites (reports/urbs_summary.tsv; TSS $(grep '^downloaded' "$DATA/reference/tss_source.txt"))"
     sorted_table "$BASE/results/reports/urbs_summary.tsv"
     echo
+    if [ -f "$BASE/results/08_urbs/genotypes/rarefaction.tsv" ]; then
+        echo "== Reference at the depth of each genotype (08_urbs/genotypes/rarefaction.tsv)"
+        cat "$BASE/results/08_urbs/genotypes/rarefaction.tsv"
+        echo
+        echo "== Reference uRBS_fdr sites in each genotype (reports/genotype_comparison.tsv)"
+        cat "$BASE/results/reports/genotype_comparison.tsv"
+        echo
+    fi
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
 } > "$report"

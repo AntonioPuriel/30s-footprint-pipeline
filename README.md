@@ -41,7 +41,7 @@ flowchart TD
         S12["12 · Pileups<br/>5', 3' and coverage per strand"]
         S13["13 · Tracks<br/>bigWig for IGV"]
         S14["14 · Start windows<br/>per-read 5' and 3' offsets,<br/>regions, metagene tables"]
-        S15["15 · uRBS calling<br/>RegulonDB TSS, 30S peaks in the 5′UTR<br/>30S ≥ Start and 30S/70S ≥ 5<br/>FDR from per-gene permutations"]
+        S15["15 · uRBS calling<br/>RegulonDB TSS, 30S peaks in the 5′UTR<br/>30S ≥ Start and 30S/70S ≥ 5<br/>FDR from per-gene permutations<br/>15b · WT vs mutants: rarefaction, site strength"]
         S16["16 · uSD / anti-SD<br/>RNAduplex"]
         S17["17 · Accessibility<br/>RNAplfold"]
         S18["18 · Motifs<br/>STREME / MEME"]
@@ -135,6 +135,7 @@ With n = 1 this is a **hypothesis to generate candidates**, not a result.
 | 13 | Tracks | bigWig (+ igv.js session, planned) | — |
 | 14 | Windows | reads around annotated start codons (−400 to +100): 5′ and 3′ offsets, regions FarUTR / PreStart / Start / ORF (30S-seq definitions), metagene and 2D tables | regions from the start codon only: the TSS comes in step 15 |
 | 15 | uRBS calling | 5′ region from the farthest confirmed RegulonDB TSS (≤ 400 nt), cut at an upstream CDS; peaks of 30S coverage from upstream reads (≥ 10 % of the Start reads), sites of 15–45 nt; uRBS = 30S ≥ Start of the same mRNA **and** 30S/70S ≥ 5 (RPM, pseudocount 1) **and** ≥ 10 30S reads; empirical FDR: each site against 200 permutations of the upstream reads of its own gene (best null site of the UTR), Benjamini-Hochberg; `uRBS_fdr` = uRBS with q ≤ 0.05 under the position null | the preprint rule alone has an FDR of ~0.94 in WT (it measures 30S signal over the whole 5′UTR, not a site); the label null (30S/70S labels shuffled) has almost no power because 70S reads are sparse in 5′UTRs, so it is reported but not used; genes tested need ≥ 10 30S Start reads: far fewer in the shallow mutant libraries; no replicates |
+| 15b | Genotype comparison | against `--urbs_reference` (WT). **Number:** the reference subsampled to the depth of each genotype (30S and 70S separately, 10 times) and called again. **Strength:** the reference `uRBS_fdr` sites, with their coordinates, counted in each genotype; site / Start (the rule's measure) and site / rest of the gene's start window (independent of the Start reads); Fisher per site, sign test over the sites with ≥ 10 reads of the other genotype | in the mutants the 30S share on the start codon drops (WT 11.6 %, ΔrbfA 9.3 %, ΔksgA 7.4 % of window reads), which inflates site / Start: compare both measures; no replicates, so per-site p-values are descriptive |
 | 16 | uSD / anti-SD | hybridisation with the anti-SD (ViennaRNA RNAduplex) | — |
 | 17 | Accessibility | RNAplfold | — |
 | 18 | Motifs | STREME / MEME | composition-matched background |
@@ -197,8 +198,8 @@ Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: 
 | `05_pileup/` | bedGraph: 5′, 3′ and coverage, per strand |
 | `06_tracks/` | bigWig |
 | `07_start_windows/` | `start_windows.bed`; `gene_regions.tsv` (reads per gene and region); `metagene_5p.tsv`, `metagene_3p.tsv` (reads per length and offset); `ends_2d.tsv` (5′ vs 3′ offsets); `per_sample/` with the per-read tables |
-| `08_urbs/` | `gene_tss.tsv` (TSS and 5′ region of each gene), `urbs_sites.tsv` (every site tested, with counts, ratios, the uRBS call, per-gene permutation p- and q-values under the position and label nulls, and `uRBS_fdr`), `per_genotype/` |
-| `reports/` | `read_summary.tsv`: reads kept at each step; `urbs_summary.tsv`: genes tested, sites, uRBS and uRBS that pass the FDR per genotype, and the FDR of the rule itself |
+| `08_urbs/` | `gene_tss.tsv` (TSS and 5′ region of each gene), `urbs_sites.tsv` (every site tested, with counts, ratios, the uRBS call, per-gene permutation p- and q-values under the position and label nulls, and `uRBS_fdr`), `per_genotype/`; `genotypes/`: `rarefaction.tsv` (uRBS of the reference at the depth of each genotype) and `site_comparison.tsv` (reference sites counted in each genotype) |
+| `reports/` | `read_summary.tsv`: reads kept at each step; `urbs_summary.tsv`: genes tested, sites, uRBS and uRBS that pass the FDR per genotype, and the FDR of the rule itself; `genotype_comparison.tsv`: sign tests and pooled ratios of the reference sites in each genotype |
 | `pipeline_info/` | `software_versions.tsv`, execution report and trace |
 | `run_info.txt` | pipeline version, reference, parameters |
 
@@ -220,7 +221,7 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 1. ~~Read the methods of the NAR study~~ (done 02/12/2026: see *Methods of the source study*).
 2. ~~Repository skeleton: `main.nf`, `nextflow.config`, `modules/`, `slurm/run_all.sh`, CI with stub runs~~ (done 02/12/2026: steps 7–9 and 11–13).
 3. ~~First launch on Pyrene: read inspection (adapter, lengths, UMIs) and steps 7–13 end to end with the 6 samples~~ (done 02/12/2026: TruSeq Small RNA adapter in 94–97 % of reads, no UMIs; 12–14 nt reads align).
-4. Steps 14–15 (uRBS calling): written 02/12/2026, TSS from RegulonDB; empirical FDR added the same day (local test, 200 permutations: 65 of 104 WT uRBS pass, 3 of 3 in ΔrbfA, 3 of 4 in ΔksgA). Still to do: a normalisation that makes the mutants comparable. Positive controls: *focA* has too few reads in these data (8 in 30S WT) to be tested.
+4. Steps 14–15 (uRBS calling): written 02/12/2026, TSS from RegulonDB; empirical FDR added the same day (local test, 200 permutations: 65 of 104 WT uRBS pass, 3 of 3 in ΔrbfA, 3 of 4 in ΔksgA). Genotype comparison (15b) added the same day (local test with the run 676810 tables): at matched depth WT would give 11–12 `uRBS_fdr` against 3 in ΔrbfA, and 14–21 against 3 in ΔksgA; the WT sites gain weight in ΔksgA on both measures (site / Start up in 24 of 34 sites, sign test p = 0.024; site / window up in 30 of 45, p = 0.036) and show no clear change in ΔrbfA. Positive controls: *focA* has too few reads in these data (8 in 30S WT) to be tested.
 5. Steps 16–20 and the full report.
 
 ## Open questions
@@ -229,11 +230,11 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 
 1. **Earlier steps.** Step 14 (start windows). Step 10: without UMIs, PCR duplicates inflate upstream peaks. Steps 11–12: which footprint end is used. In these data the 30S 3′ end (leading edge) stays at the start codon, which makes it the best candidate.
 2. **Coverage.** "30S ≥ Start" only makes sense in genes with a clear start peak. "30S/70S ≥ 5" becomes infinite where the 70S has no reads upstream. A pseudocount and a minimum number of 30S reads at the site are needed: with a pseudocount of 1, the threshold of 5 is met by 5 reads.
-3. **Normalisation.** Without input only library depth is available, and the global 30S/70S balance changes in ΔrbfA and ΔksgA. A fixed threshold is not comparable across genotypes. Proposal: normalise by the start peak of each gene and compare genotypes by ranks or percentiles within each sample.
+3. **Normalisation.** Without input only library depth is available, and the global 30S/70S balance changes in ΔrbfA and ΔksgA. A fixed threshold is not comparable across genotypes. Done (15b): the mutants are not called on their own; the number of uRBS is compared with the reference subsampled to their depth, and the strength of the reference sites with two depth-free ratios (site / Start and site / window), since the Start signal itself changes in the mutants.
 4. **FDR background.** Done with permutations within each gene, which keep its coverage, its 5′UTR and its Start reads: the reads are moved uniformly in the 5′UTR (position null) or their 30S/70S labels are shuffled (label null). The uniform position null ignores sequence and mappability biases, so its FDR may still be optimistic.
 5. **Positive controls.** The *focA* uRBS was described with 30S-seq, a different protocol. Missing it here does not prove the pipeline wrong. A wider list of controls from the literature is needed.
 
-To decide: minimum coverage at the start peak, pseudocount and minimum 30S reads, normalisation across genotypes, and how background windows are matched.
+To decide: minimum coverage at the start peak, pseudocount and minimum 30S reads. Normalisation across genotypes and the FDR background are written (15b and the permutations of step 15).
 
 ### Replicates and supporting data (ENA search, 02/12/2026)
 

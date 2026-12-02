@@ -1,3 +1,5 @@
 sample,fastq,subunit,genotype
 30S_test,assets/test/30S_test.fastq.gz,30S,WT
 70S_test,assets/test/70S_test.fastq.gz,70S,WT
+30S_mut,assets/test/30S_test.fastq.gz,30S,mut
+70S_mut,assets/test/70S_test.fastq.gz,70S,mut
