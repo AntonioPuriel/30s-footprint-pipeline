@@ -1,10 +1,11 @@
 #!/usr/bin/env Rscript
 # Figures from the pipeline results (docs/figures_plan.md).
 #
-# Usage: Rscript report/figures.R <results dir> [<output dir>] [<RegulonDB TUSet.gff3>]
+# Usage: Rscript report/figures.R <results dir> [<output dir>] [<RegulonDB TUSet.gff3>] [<genome FASTA>]
 #   output dir: <results dir>/figures by default
 #   TUSet.gff3: RegulonDB transcription units, for B3 (first genes of operons);
 #   B3 is skipped without it. A tu_source.txt next to it (date, md5) goes in the caption.
+#   genome FASTA: the reference of the run, for B8 (sequence of each PreStart region).
 #
 # Writes each figure as PDF and PNG, with a caption in <id>.caption.txt.
 #   A1  footprint length density, 30S and 70S, one line per genotype (NAR Fig. 3C, D)
@@ -18,6 +19,10 @@
 #   B4  2D map of footprint 5' vs 3' ends around start codons, and its projections (30S-seq Fig. 2)
 #   B5  sites with 30S/70S >= 5 by region (30S-seq Ext. Data Fig. 7)
 #   B6  wild-type sites ranked by 30S/70S, and positions of the uRBS (30S-seq Figs. 3e-f, 4a)
+#   B7  SD-like motifs (weak, mild, strong) in the uRBS against background (30S-seq Fig. 4i, j);
+#       needs 09_usd/usd_sites.tsv (step 16)
+#   B8  genes ranked by 30S/70S in PreStart, with the share carrying AGGAG per group of 50
+#       (30S-seq Fig. 3b); needs the genome FASTA
 #   C5  accessibility of the wild-type sites against matched background (step 17)
 #   C6  anti-SD pairing against the energy to open the paired bases (steps 16-17)
 #   C5 and C6 are drawn only when the results have 10_access/ (step 17).
@@ -32,7 +37,7 @@ suppressPackageStartupMessages({
 })
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>]")
+if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>] [<genome FASTA>]")
 results <- normalizePath(args[1], mustWork = TRUE)
 outdir  <- if (length(args) >= 2) args[2] else file.path(results, "figures")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
@@ -699,6 +704,186 @@ b6b_caption <- paste0(
     ". How far upstream a uRBS can be found depends on the 5'UTR length, taken from the farthest confirmed ",
     "RegulonDB TSS (at most 400 nt). n = 1 per fraction and genotype.")
 save_figure(b6b, "B6_positions", 150, 120, b6b_caption)
+
+# ---- SD-like motifs, classes of 30S-seq (Fig. 4i, j legend) ----
+# Number of nucleotides matching the SD consensus (AGGAGGU: the complement of
+# the 3' end of the 16S rRNA, ...ACCUCCU-3'), where a G in place of a
+# consensus A counts as a match with a mismatch (G-U pair with the 16S).
+# Score = matching nt, minus 1 when there is any A-to-G mismatch:
+# weak 3 (3 nt, or 4 with A-to-G), mild 4 (4, or 5 with A-to-G), strong >= 5.
+sd_consensus <- "AGGAGGU"
+sd_parts <- unique(unlist(lapply(3:7, function(len) {
+    vapply(seq_len(nchar(sd_consensus) - len + 1), function(i) substr(sd_consensus, i, i + len - 1), "")
+})))
+sd_best <- function(seqs) {
+    seqs  <- toupper(gsub("T", "U", seqs))
+    score <- rep(0L, length(seqs)); type <- rep("none", length(seqs))
+    for (part in sd_parts) {
+        len <- nchar(part)
+        exact   <- grepl(part, seqs, fixed = TRUE)
+        relaxed <- grepl(gsub("A", "[AG]", part, fixed = TRUE), seqs)
+        sc <- ifelse(exact, len, ifelse(relaxed, len - 1L, 0L))
+        lab <- ifelse(exact, as.character(len), paste0(len, "G"))
+        better <- sc > score | (sc == score & sc > 0 & exact & grepl("G$", type))
+        score[better] <- sc[better]; type[better] <- lab[better]
+    }
+    cls <- ifelse(score >= 5, "strong", ifelse(score == 4, "mild", ifelse(score == 3, "weak", "none")))
+    list(class = cls, type = ifelse(score >= 3, type, "none"))
+}
+sd_levels <- c("none", "weak", "mild", "strong")
+sd_fill   <- c(none = "#eef0e8", weak = "#d8ddcd", mild = "#b8804a", strong = "#4a5a22")
+
+# ---- B7: SD-like motifs in the uRBS against background (30S-seq Fig. 4i, j), wild type ----
+usd_file <- file.path(results, "09_usd", "usd_sites.tsv")
+if (!file.exists(usd_file)) {
+    message("B7 skipped: no 09_usd/usd_sites.tsv (step 16)")
+} else {
+    usd <- fread(usd_file, sep = "\t")[genotype == "WT"]
+    sd  <- sd_best(usd$sequence)
+    usd[, `:=`(sd = factor(sd$class, levels = sd_levels), sd_type = sd$type)]
+    # groups: background, other sites, every uRBS by the rule, and the uRBS_fdr among them
+    groups <- rbind(usd[class == "background"][, group := "Background"],
+                    usd[class == "site"][, group := "Other sites"],
+                    usd[class %in% c("uRBS", "uRBS_fdr")][, group := "uRBS (rule)"],
+                    usd[class == "uRBS_fdr"][, group := "uRBS_fdr"])
+    group_levels <- c("Background", "Other sites", "uRBS (rule)", "uRBS_fdr")
+    groups[, group := factor(group, levels = group_levels)]
+    b7 <- groups[, .N, by = .(region, group, sd)]
+    b7[, share := N / sum(N), by = .(region, group)]
+    b7n <- groups[, .N, by = .(region, group)]
+    # hypergeometric test, each group against the background of its region: population =
+    # group + background; successes = windows of the class
+    hyper <- rbindlist(lapply(c("FarUTR", "PreStart"), function(r) {
+        bg <- groups[region == r & group == "Background"]
+        rbindlist(lapply(c("uRBS (rule)", "uRBS_fdr"), function(g) {
+            x <- groups[region == r & group == g]
+            rbindlist(lapply(c("mild", "strong"), function(cl) {
+                k <- sum(x$sd == cl); n <- nrow(x); K <- k + sum(bg$sd == cl); N <- n + nrow(bg)
+                data.table(region = r, group = g, sd = cl, k = k, n = n,
+                           fold = (k / n) / (sum(bg$sd == cl) / nrow(bg)),
+                           p = phyper(k - 1, K, N - K, n, lower.tail = FALSE))
+            }))
+        }))
+    }))
+    b7_plot <- ggplot(b7, aes(group, share, fill = sd)) +
+        geom_col(width = 0.7, colour = palette_fp[["surface"]], linewidth = 0.3,
+                 position = position_stack(reverse = TRUE)) +
+        geom_text(data = b7n, aes(group, 1, label = paste0("n = ", N)), inherit.aes = FALSE, vjust = -0.5,
+                  size = 2.3, colour = palette_fp[["muted"]], family = font_body) +
+        facet_wrap(~ region, labeller = as_labeller(c(FarUTR = "FarUTR (3' end at -20 or upstream)",
+                                                      PreStart = "PreStart (3' end -19 to +2)"))) +
+        scale_fill_manual(values = sd_fill, name = "Best SD-like motif",
+                          labels = c(none = "none", weak = "weak", mild = "mild", strong = "strong")) +
+        scale_y_continuous(labels = percent_format(accuracy = 1), expand = expansion(mult = c(0, 0.08))) +
+        labs(x = NULL, y = "Windows", title = "SD-like motifs in the upstream 30S binding sites, wild type") +
+        theme_fp() +
+        theme(panel.grid.major.x = element_blank(), axis.text.x = element_text(angle = 20, hjust = 1))
+    hf <- function(r, g, cl) {
+        h <- hyper[region == r & group == g & sd == cl]
+        paste0(h$k, "/", h$n, ", ", sprintf("%.1f", h$fold), "-fold, p = ", signif(h$p, 2))
+    }
+    b7_caption <- paste0(
+        "B7. Best SD-like motif in each window of step 16 in the wild type, in the classes of Jagodnik et al. ",
+        "2025 (30S-seq), Fig. 4i: matches to the SD consensus AGGAGGU (the complement of the 3' end of the 16S ",
+        "rRNA; the preprint does not give its consensus), where a G in place of a consensus A counts with an ",
+        "A-to-G mismatch. Weak: 3 nt, or 4 with an A-to-G mismatch; mild: 4 nt, or 5 with a mismatch; strong: 5 ",
+        "to 7 nt (6 or 7 with a mismatch). Background: windows of the same length and region drawn from the tested ",
+        "5' regions (10 per site, seed 1 of step 16); uRBS (rule) includes the uRBS_fdr. Hypergeometric test ",
+        "against the background (population = group + background), FarUTR: uRBS (rule) mild ",
+        hf("FarUTR", "uRBS (rule)", "mild"), ", strong ", hf("FarUTR", "uRBS (rule)", "strong"), "; uRBS_fdr mild ",
+        hf("FarUTR", "uRBS_fdr", "mild"), ", strong ", hf("FarUTR", "uRBS_fdr", "strong"), ". PreStart: uRBS (rule) ",
+        "strong ", hf("PreStart", "uRBS (rule)", "strong"), "; uRBS_fdr strong ", hf("PreStart", "uRBS_fdr", "strong"),
+        ". 30S-seq: strong and mild SDs 5.2- and 2.2-fold over-represented in 806 FarUTR uRBS. The windows differ ",
+        "in length (15-45 nt) and longer windows hold more chance matches; the background is matched in length ",
+        "and region, not in composition (the composition control of step 16, dG_excess, is not applied here). ",
+        "n = 1 per fraction.")
+    save_figure(b7_plot, "B7_sd_motifs_WT", 180, 100, b7_caption)
+
+    # B7 (types): the best motif of each uRBS, as in 30S-seq Fig. 4j
+    type_levels <- c("3", "4G", "4", "5G", "5", "6G", "6", "7G", "7")
+    ty <- groups[group %in% c("Background", "uRBS (rule)") & sd_type != "none", .N, by = .(region, group, sd_type, sd)]
+    ty[, share := N / sum(N), by = .(region, group)]
+    ty[, sd_type := factor(sd_type, levels = type_levels)]
+    b7t <- ggplot(ty, aes(sd_type, share, fill = sd)) +
+        geom_col(width = 0.7) +
+        facet_grid(group ~ region, labeller = labeller(region = c(FarUTR = "FarUTR", PreStart = "PreStart"))) +
+        scale_fill_manual(values = sd_fill, name = NULL) +
+        scale_y_continuous(labels = percent_format(accuracy = 1), expand = expansion(mult = c(0, 0.08))) +
+        labs(x = "Matching nucleotides of the best motif (G: with an A-to-G mismatch)",
+             y = "Windows with a motif", title = "Types of SD-like motif, wild type") +
+        theme_fp() +
+        theme(panel.grid.major.x = element_blank())
+    b7t_caption <- paste0(
+        "B7 (types). The best SD-like motif of each window that has one (classes as in B7), by its number of ",
+        "nucleotides matching AGGAGGU; G: with at least one A-to-G mismatch. Top: background windows of step 16; ",
+        "bottom: every uRBS by the rule, wild type. As a share of the windows with a motif. Adapted from ",
+        "Jagodnik et al. 2025 (30S-seq), Fig. 4j. n = 1 per fraction.")
+    save_figure(b7t, "B7_sd_types_WT", 180, 100, b7t_caption)
+}
+
+# ---- B8: genes ranked by 30S/70S in PreStart, share with AGGAG (30S-seq Fig. 3b), wild type ----
+# 30S-seq ranks by T-30S/Free-30S at PreStart; here 30S/70S (reads per
+# million aligned, pseudocount 1) of the PreStart reads (3' end -19 to +2) of
+# each gene, genes with >= b8_min_reads PreStart reads in the 30S library.
+# Sequence searched: -20 to +2 from the first base of the start codon.
+b8_min_reads <- 10
+b8_group     <- 50
+genome_file  <- if (length(args) >= 4) args[4] else ""
+if (genome_file == "" || !file.exists(genome_file)) {
+    message("B8 skipped: give the genome FASTA as fourth argument")
+} else {
+    fa  <- readLines(genome_file)
+    chr <- paste(fa[!startsWith(fa, ">")], collapse = "")
+    revcomp <- function(x) chartr("ACGT", "TGCA", vapply(strsplit(x, ""), function(v) paste(rev(v), collapse = ""), ""))
+    bed <- fread(file.path(results, "07_start_windows", "start_windows.bed"), sep = "\t", header = FALSE,
+                 col.names = c("chrom", "from", "to", "gene", "start0", "strand", "locus_tag"))
+    bed[, first := start0 + 1]                       # 1-based first base of the start codon
+    bed[strand == "+", seq := substring(chr, first - 20, first + 2)]
+    bed[strand == "-", seq := revcomp(substring(chr, first - 2, first + 20))]
+    stopifnot(mean(substr(bed$seq, 21, 23) %in% c("ATG", "GTG", "TTG")) > 0.95)   # start codons in place
+
+    gr  <- read_table("07_start_windows", "gene_regions.tsv")[genotype == "WT"]
+    pre <- dcast(gr, locus_tag + gene ~ subunit, value.var = "PreStart")
+    libs <- aligned_all[sample %in% c("30S_WT", "70S_WT")]
+    l30 <- libs[sample == "30S_WT", aligned]; l70 <- libs[sample == "70S_WT", aligned]
+    pre[is.na(`70S`), `70S` := 0]
+    pre <- pre[!is.na(`30S`) & `30S` >= b8_min_reads]
+    pre[, ratio := ((`30S` + 1) / l30) / ((`70S` + 1) / l70)]
+    pre <- merge(pre, bed[, .(locus_tag, seq)], by = "locus_tag")
+    pre[, aggag := grepl("AGGAG", seq, fixed = TRUE)]
+    setorder(pre, -ratio)
+    pre[, rank := seq_len(.N)]
+    pre[, grp := (rank - 1) %/% b8_group]
+    bins <- pre[, .(share = mean(aggag), n = .N, mid = mean(rank)), by = grp]
+    overall <- mean(pre$aggag)
+    wt <- wilcox.test(rank ~ aggag, data = pre)
+    sp <- cor.test(bins$grp, bins$share, method = "spearman", exact = FALSE)
+
+    panel_levels <- c("log10 30S/70S in PreStart", "% of genes with AGGAG (per 50)")
+    pts <- pre[, .(rank, value = log10(ratio), panel = factor(panel_levels[1], levels = panel_levels))]
+    bar <- bins[, .(mid, value = 100 * share, panel = factor(panel_levels[2], levels = panel_levels))]
+    b8 <- ggplot() +
+        geom_point(data = pts, aes(rank, value), size = 0.5, colour = "#4a5a22") +
+        geom_col(data = bar, aes(mid, value), width = b8_group * 0.9, fill = "#e09068", position = "identity") +
+        geom_hline(data = data.table(panel = factor(panel_levels[2], levels = panel_levels), y = 100 * overall),
+                   aes(yintercept = y), colour = palette_fp[["fg"]], linewidth = 0.3, linetype = "22") +
+        facet_grid(panel ~ ., scales = "free_y", switch = "y") +
+        labs(x = "Genes ranked by 30S/70S in PreStart", y = NULL,
+             title = "Genes ranked by 30S over 70S before the start codon, wild type") +
+        theme_fp() +
+        theme(strip.placement = "outside", strip.text.y.left = element_text(angle = 90, hjust = 0.5))
+    b8_caption <- paste0(
+        "B8. Wild-type genes with at least ", b8_min_reads, " 30S reads in PreStart (3' end from -19 to +2; ",
+        nrow(pre), " genes) ranked by 30S/70S of their PreStart reads (reads per million aligned, pseudocount 1; ",
+        "top, log10 scale), and the share of genes whose -20 to +2 sequence holds AGGAG, per group of ", b8_group,
+        " genes (bottom; dashed line: all genes, ", percent(overall, accuracy = 1), "). Adapted from Jagodnik et al. ",
+        "2025 (30S-seq), Fig. 3b, which ranks by T-30S/Free-30S at PreStart: there is no Free/T split here, so the ",
+        "70S stands in for the reference. Ranks of the genes with and without AGGAG: Mann-Whitney p = ",
+        signif(wt$p.value, 2), "; Spearman between group and share rho = ", sprintf("%.2f", sp$estimate),
+        " (p = ", signif(sp$p.value, 2), "). 30S-seq found AGGAG enriched among the genes with the most T-30S; ",
+        "with 30S/70S no such trend is seen here. n = 1 per fraction.")
+    save_figure(b8, "B8_prestart_ranking_WT", 180, 110, b8_caption)
+}
 
 # ---- C5, C6: accessibility of the uRBS (step 17), wild type ----
 # Classes of step 16: uRBS_fdr (uRBS that pass the empirical FDR), uRBS (the
