@@ -15,6 +15,14 @@ authors:
     affiliation: "Université de Pau et des Pays de l'Adour (UPPA)"
 version: "1.0.0"
 date-released: "2026-12-03"
+doi: "10.5281/zenodo.24780690"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24780690"
+    description: "Concept DOI: all versions, resolves to the latest"
+  - type: doi
+    value: "10.5281/zenodo.24780691"
+    description: "Version 1.0.0"
 license: MIT
 repository-code: "https://github.com/AntonioPuriel/30s-footprint-pipeline"
 keywords:
