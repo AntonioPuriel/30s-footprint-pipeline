@@ -533,8 +533,8 @@ def score(example=None):
 
 CSS = r"""
 .concepts{display:grid;grid-template-columns:1fr;gap:1rem;margin-bottom:2rem}
-.concept{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1rem .8rem}
-.concept svg{width:100%;max-width:900px;height:auto;display:block;margin:0 auto}
+.concept{margin:0 auto;width:100%;max-width:800px;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1rem .8rem}
+.concept svg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto}
 .concept figcaption{margin-top:.5rem;font-weight:600}
 .concept figcaption .k{font-family:Literata,serif;color:var(--accent);margin-right:.35rem}
 .cx text{fill:var(--fg)}
@@ -568,7 +568,7 @@ CSS = r"""
 .cx .fit{stroke:var(--fg);stroke-dasharray:5 3}.cx .arrh-ol{fill:var(--accent)}
 .cx .bar-net{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-dasharray:4 3}
 .cx .shade{fill:var(--accent-soft);opacity:.8}.cx .sd-off{fill:var(--rust);opacity:.35}.cx .track{fill:var(--line)}
-.abstract{margin:1.5rem 0 0}
+.abstract{margin:1.5rem auto 0}
 """
 
 
