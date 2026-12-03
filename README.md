@@ -1,5 +1,7 @@
 # 30s-footprint-pipeline
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24780690.svg)](https://doi.org/10.5281/zenodo.24780690)
+
 Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S binding sites (uRBS). Built and run on public data (*E. coli* K-12 MG1655).
 
 > **Status (03/12/2026): version 1.0.0.** Steps 7–20 and the final report are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (steps 16–18 over 10 seeds, run 688932). The values below are from those runs. Per-site and per-genotype results are exploratory: there is one library per genotype, without biological replicates.
@@ -263,9 +265,11 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 
 ## Citation
 
-If you use this pipeline, please cite the archived release (DOI to be added once Zenodo archives v1.0.0):
+If you use this pipeline, please cite the release you ran, archived on Zenodo:
 
-> Puriel Hernández, A. (2026). *30s-footprint-pipeline* (version 1.0.0) [Computer software]. Université de Pau et des Pays de l'Adour. https://github.com/AntonioPuriel/30s-footprint-pipeline
+> Puriel Hernández, A. (2026). *30s-footprint-pipeline* (version 1.0.0) [Computer software]. Université de Pau et des Pays de l'Adour. https://doi.org/10.5281/zenodo.24780691
+
+DOI of version 1.0.0: [10.5281/zenodo.24780691](https://doi.org/10.5281/zenodo.24780691). To cite all versions, use [10.5281/zenodo.24780690](https://doi.org/10.5281/zenodo.24780690), which always resolves to the latest release.
 
 GitHub shows the same reference under *Cite this repository* (from `CITATION.cff`). Please also cite the source datasets and the tools listed in `results/pipeline_info/` of your run.
 
