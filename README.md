@@ -6,6 +6,8 @@ Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw rea
 
 > **Status (03/12/2026): version 1.0.0.** Steps 7–20 and the final report are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (steps 16–18 over 10 seeds, run 688932). The values below are from those runs. Per-site and per-genotype results are exploratory: there is one library per genotype, without biological replicates.
 
+**Report of the Pyrene run (v1.0.0, 6 samples, 10 seeds):** [open in the browser](https://antoniopuriel.github.io/30s-footprint-pipeline/report/) ([français](https://antoniopuriel.github.io/30s-footprint-pipeline/report/?lang=fr)). It is the HTML that `report/report.py` writes, copied to `docs/report/index.html`.
+
 ## Workflow
 
 Solid boxes are implemented; dashed boxes are planned. Step numbers follow the workflow design (steps 1–6 are wet lab).
@@ -207,7 +209,7 @@ Each figure comes as PDF and PNG with its caption in `<id>.caption.txt`. Style: 
 python3 report/report.py results            # figures from results/figures, writes results/report/
 ```
 
-It gives `30s_footprint_report.html`, one self-contained file (figures, fonts and the workbook embedded; opens without a server) with an EN / FR switch and a light / dark switch (also `?lang=fr` and `?theme=dark` in the address): key findings, the workflow of steps 7–20 with what each step does, an analogy and its result here, the figures by question, the ranked candidates as a table to search, filter and sort, robustness over the seeds, limits, and versions. It also writes `30s_footprint_supplementary.xlsx` (`report/xlsx_writer.py`): every table of the analysis, one sheet each, with a cover sheet. Figure captions stay in English. C4 also writes `C4_overlap_counts.tsv` and `C4_30Sseq_uRBS_matches.tsv` in the figures folder, which the report reads.
+It gives `30s_footprint_report.html`, one self-contained file (figures, fonts and the workbook embedded; opens without a server) with an EN / FR switch and a light / dark switch (also `?lang=fr` and `?theme=dark` in the address): key findings, the workflow of steps 7–20 with what each step does, an analogy and its result here, the figures by question, the ranked candidates as a table to search, filter and sort, robustness over the seeds, limits, and versions. The report of the Pyrene run is online (link at the top). It also writes `30s_footprint_supplementary.xlsx` (`report/xlsx_writer.py`): every table of the analysis, one sheet each, with a cover sheet. Figure captions stay in English. C4 also writes `C4_overlap_counts.tsv` and `C4_30Sseq_uRBS_matches.tsv` in the figures folder, which the report reads.
 
 ### Outputs
 
