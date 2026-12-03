@@ -529,8 +529,8 @@ def figure_html(figdir, fid, main):
     img = '<img src="data:image/png;base64,%s" alt="%s" loading="lazy" data-zoom>' % (b64(png), html.escape(en))
     if main:
         return ('<figure class="main-fig" id="fig-%s"><div class="fig-frame">%s</div>'
-                '<figcaption><b class="fig-id">%s</b> %s<p class="cap">%s</p></figcaption></figure>'
-                % (label, img, label, t(en, fr), cap))
+                '<figcaption><b class="fig-id">%s</b> %s<details><summary>%s</summary><p class="cap">%s</p></details>'
+                '</figcaption></figure>' % (label, img, label, t(en, fr), t("Full caption", "Légende complète"), cap))
     return ('<figure class="slide" data-id="%s"><div class="fig-frame">%s</div>'
             '<figcaption><b class="fig-id">%s</b> %s<details><summary>%s</summary><p class="cap">%s</p></details>'
             '</figcaption></figure>' % (label, img, label, t(en, fr), t("Full caption", "Légende complète"), cap))
@@ -955,8 +955,8 @@ section{padding-top:3.5rem;scroll-margin-top:3.5rem}
 .slide .fig-frame{height:360px}
 .slide .fig-frame img{max-height:360px;width:auto;object-fit:contain}
 .slide figcaption{margin-top:.6rem;font-weight:600;min-height:2.6rem}
-.slide details{font-weight:400}
-.slide summary{cursor:pointer;color:var(--accent);font-size:.82rem}
+.slide details,.main-fig details{font-weight:400}
+.slide summary,.main-fig summary{cursor:pointer;color:var(--accent);font-size:.82rem}
 .car-nav{display:flex;align-items:center;gap:.5rem;margin-top:.6rem}
 .car-nav>button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;width:2.1rem;height:2.1rem;font-size:1.2rem;cursor:pointer}
 .thumbs{display:flex;gap:.45rem;overflow-x:auto;flex:1}
