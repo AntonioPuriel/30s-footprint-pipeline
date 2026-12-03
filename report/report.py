@@ -341,12 +341,12 @@ def question_html(M):
             '<p class="qout"><b>%s</b> %s</p></div>'
             % (t("Why it matters", "Pourquoi c'est important"),
                t("In bacteria, the textbook model says the small ribosomal subunit (30S) lands right on the start region: its 16S rRNA pairs with the "
-                 "Shine-Dalgarno (SD) motif a few nucleotides before the start codon. Yet many mRNAs have long 5′ UTRs and weak or no SD, and some "
-                 "start regions are folded. Early studies found <i>standby sites</i>, upstream spots where the 30S waits before it reaches the start.",
+                 "Shine-Dalgarno (SD) motif a few nucleotides before the start codon (" + SHINE_1974 + "). Yet many mRNAs have long 5′ UTRs and weak or no SD, and some "
+                 "start regions are folded. Early studies found <i>standby sites</i>, upstream spots where the 30S waits before it reaches the start (" + DESMIT_2003 + ").",
                  "Chez les bactéries, le modèle classique veut que la petite sous-unité du ribosome (30S) se pose directement sur la région d'initiation : "
-                 "son ARNr 16S s'apparie au motif Shine-Dalgarno (SD), quelques nucléotides avant le codon d'initiation. Pourtant beaucoup d'ARNm ont de "
+                 "son ARNr 16S s'apparie au motif Shine-Dalgarno (SD), quelques nucléotides avant le codon d'initiation (" + SHINE_1974 + "). Pourtant beaucoup d'ARNm ont de "
                  "longues 5′ UTR et un SD faible ou absent, et certaines régions d'initiation sont repliées. Des études pionnières ont trouvé des "
-                 "<i>sites d'attente</i> (standby sites), en amont, où la 30S patiente avant d'atteindre l'initiation."),
+                 "<i>sites d'attente</i> (standby sites), en amont, où la 30S patiente avant d'atteindre l'initiation (" + DESMIT_2003 + ")."),
                t("30S-seq (" + JAGODNIK_2025 + ") mapped where the 30S binds across the <i>E. coli</i> transcriptome and found hundreds of upstream "
                  "binding sites (uRBS), some more than 100 nt before the start, several of which change expression. Here I ask the same question with "
                  "independent public data (" + SHARMA_2019 + ") that also include two mutants of 30S maturation, ΔrbfA and ΔksgA.",
@@ -850,6 +850,8 @@ REPO_URL = "https://github.com/AntonioPuriel/30s-footprint-pipeline"
 # References cited in the report text, linked to their DOI
 JAGODNIK_2025 = '<a href="https://doi.org/10.1101/2025.04.04.647229">Jagodnik et al. 2025</a>'
 SHARMA_2019 = '<a href="https://doi.org/10.1093/nar/gkz825">Sharma &amp; Anand 2019</a>'
+SHINE_1974 = '<a href="https://doi.org/10.1073/pnas.71.4.1342">Shine &amp; Dalgarno 1974</a>'
+DESMIT_2003 = '<a href="https://doi.org/10.1016/S0022-2836(03)00809-X">de Smit &amp; van Duin 2003</a>'
 DOI = "10.5281/zenodo.24780690"  # concept DOI: every version, the one to cite
 DOI_LINK = '<a href="https://doi.org/%s">%s</a>' % (DOI, DOI)
 
