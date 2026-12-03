@@ -259,8 +259,8 @@ def steps(M):
     if c4:
         f, o = c4.get("uRBS_fdr", {}), c4.get("site", {})
         s.append(("C4", "added", t("Independent validation", "Validation indépendante"),
-                  t("The WT FarUTR sites against the 806 uRBS of 30S-seq (Jagodnik et al. 2025, Table 3): independent data, protocol and laboratory.",
-                    "Les sites FarUTR du WT contre les 806 uRBS de 30S-seq (Jagodnik et al. 2025, tableau 3) : données, protocole et laboratoire indépendants."),
+                  t("The WT FarUTR sites against the 806 uRBS of 30S-seq (" + JAGODNIK_2025 + ", Table 3): independent data, protocol and laboratory.",
+                    "Les sites FarUTR du WT contre les 806 uRBS de 30S-seq (" + JAGODNIK_2025 + ", tableau 3) : données, protocole et laboratoire indépendants."),
                   t("Two witnesses who have never met point at the same door.",
                     "Deux témoins qui ne se sont jamais rencontrés désignent la même porte."),
                   t("%s of %s uRBS_fdr fall on a 30S-seq uRBS, against %s of %s other sites (p = %s)." % (f.get("on_30Sseq_uRBS"), f.get("sites"), o.get("on_30Sseq_uRBS"), o.get("sites"), fmt_p(num(f.get("fisher_p_vs_other_sites")))),
@@ -347,12 +347,12 @@ def question_html(M):
                  "son ARNr 16S s'apparie au motif Shine-Dalgarno (SD), quelques nucléotides avant le codon d'initiation. Pourtant beaucoup d'ARNm ont de "
                  "longues 5′ UTR et un SD faible ou absent, et certaines régions d'initiation sont repliées. Des études pionnières ont trouvé des "
                  "<i>sites d'attente</i> (standby sites), en amont, où la 30S patiente avant d'atteindre l'initiation."),
-               t("30S-seq (Jagodnik et al. 2025) mapped where the 30S binds across the <i>E. coli</i> transcriptome and found hundreds of upstream "
+               t("30S-seq (" + JAGODNIK_2025 + ") mapped where the 30S binds across the <i>E. coli</i> transcriptome and found hundreds of upstream "
                  "binding sites (uRBS), some more than 100 nt before the start, several of which change expression. Here I ask the same question with "
-                 "independent public data (Sharma &amp; Anand 2019) that also include two mutants of 30S maturation, ΔrbfA and ΔksgA.",
-                 "30S-seq (Jagodnik et al. 2025) a cartographié où se fixe la 30S sur tout le transcriptome d'<i>E. coli</i> et a trouvé des centaines "
+                 "independent public data (" + SHARMA_2019 + ") that also include two mutants of 30S maturation, ΔrbfA and ΔksgA.",
+                 "30S-seq (" + JAGODNIK_2025 + ") a cartographié où se fixe la 30S sur tout le transcriptome d'<i>E. coli</i> et a trouvé des centaines "
                  "de sites de fixation en amont (uRBS), parfois à plus de 100 nt de l'initiation, dont plusieurs modifient l'expression. Ici je pose la "
-                 "même question avec des données publiques indépendantes (Sharma &amp; Anand 2019), qui incluent aussi deux mutants de la maturation "
+                 "même question avec des données publiques indépendantes (" + SHARMA_2019 + "), qui incluent aussi deux mutants de la maturation "
                  "de la 30S, ΔrbfA et ΔksgA."),
                t("Central question", "Question centrale"),
                t("Does the <i>E. coli</i> 30S often bind the 5′ UTR far from the start, and do these sites act as a side entrance when the start region is folded?",
@@ -847,6 +847,9 @@ def versions_rows(R):
 
 
 REPO_URL = "https://github.com/AntonioPuriel/30s-footprint-pipeline"
+# References cited in the report text, linked to their DOI
+JAGODNIK_2025 = '<a href="https://doi.org/10.1101/2025.04.04.647229">Jagodnik et al. 2025</a>'
+SHARMA_2019 = '<a href="https://doi.org/10.1093/nar/gkz825">Sharma &amp; Anand 2019</a>'
 DOI = "10.5281/zenodo.24780690"  # concept DOI: every version, the one to cite
 DOI_LINK = '<a href="https://doi.org/%s">%s</a>' % (DOI, DOI)
 
@@ -1304,8 +1307,8 @@ def page(R, figdir, xlsx_path, sheets, M):
         "kicker": t("30S ribosome footprints · <i>E. coli</i>", "Empreintes de ribosomes 30S · <i>E. coli</i>"),
         "h1": t("Upstream 30S binding sites: what these data support",
                 "Sites de fixation de la 30S en amont : ce que ces données confortent"),
-        "lede": t("The 30S-seq workflow of Jagodnik et al. (2025), with the additions of my proposal, applied to the public 30S and 70S footprints of Sharma &amp; Anand (2019): wild type, ΔrbfA and ΔksgA. Each step says what it does, an analogy, and what it showed here.",
-                  "Le workflow 30S-seq de Jagodnik et al. (2025), avec les ajouts de ma proposition, appliqué aux empreintes 30S et 70S publiques de Sharma &amp; Anand (2019) : type sauvage, ΔrbfA et ΔksgA. Chaque étape dit ce qu'elle fait, une analogie, et ce qu'elle a montré ici."),
+        "lede": t("The 30S-seq workflow of " + JAGODNIK_2025 + ", with the additions of my proposal, applied to the public 30S and 70S footprints of " + SHARMA_2019 + ": wild type, ΔrbfA and ΔksgA. Each step says what it does, an analogy, and what it showed here.",
+                  "Le workflow 30S-seq de " + JAGODNIK_2025 + ", avec les ajouts de ma proposition, appliqué aux empreintes 30S et 70S publiques de " + SHARMA_2019 + " : type sauvage, ΔrbfA et ΔksgA. Chaque étape dit ce qu'elle fait, une analogie, et ce qu'elle a montré ici."),
         "meta": t("Run of %s · %s · DOI %s · Nextflow %s · one library per fraction and genotype (n = 1)" % (run_date, pipeline_link(info), DOI_LINK, html.escape(info.get("nextflow", "?"))),
                   "Analyse du %s · %s · DOI %s · Nextflow %s · une banque par fraction et génotype (n = 1)" % (run_date, pipeline_link(info), DOI_LINK, html.escape(info.get("nextflow", "?")))),
         "q_title": t("The biological question", "La question biologique"), "question": question_html(M),
