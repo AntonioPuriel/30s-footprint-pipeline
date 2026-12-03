@@ -387,6 +387,38 @@ def abstract():
     return svg(900, 342, "".join(b), "Graphical abstract: the hypothesis")
 
 
+# ---------------------------------------------------------------- 6b. hero illustration
+
+def hero():
+    """Decorative drawing beside the title: a 30S on an upstream site, its footprint reads, a folded start."""
+    b = []
+    y = 150
+    # folded start region with its AUG
+    hp, cx = _hairpin(318, 346, y, 92, 14)
+    b.append(rect(311, y - 30, 12, 24, "aug", 2))
+    b.append(T(306, y - 14, "AUG", anchor="end", size=11, weight=600, cls="ol"))
+    # the 30S: body and head
+    b.append('<g class="h30"><ellipse cx="150" cy="%g" rx="66" ry="34" class="s30"/>' % (y - 6))
+    b.append('<ellipse cx="124" cy="%g" rx="36" ry="22" class="s30"/>' % (y - 40))
+    b.append(T(170, y - 12, "30S", anchor="middle", size=13, weight=600, cls="lbl") + '</g>')
+    # mRNA over the 30S, with the uSD under it
+    b.append(line(30, y, 318, y, "rna", w=3) + hp + line(346, y, 400, y, "rna", w=3))
+    b.append(T(22, y + 4, "5′", anchor="end", cls="mut") + T(408, y + 4, "3′", cls="mut"))
+    b.append(rect(124, y - 7, 40, 14, "sd", 2))
+    b.append(T(144, y + 3.5, "uSD", anchor="middle", size=9.5, weight=600, cls="on-sd"))
+    # where it may go next
+    b.append('<g class="harrow"><path d="M220 %g C 250 %g, 280 %g, 300 %g" class="harr" fill="none"/>' % (y - 30, y - 62, y - 58, y - 34))
+    b.append(_arrowhead(302, y - 31, 0.6, 1, "harrh") + '</g>')
+    # the footprint: reads piled under the protected stretch
+    reads = [(96, 58), (104, 50), (92, 64), (110, 44), (100, 56), (98, 60), (106, 48)]
+    b.append('<g class="hreads">')
+    for i, (x, w) in enumerate(reads):
+        b.append(rect(x, y + 24 + i * 9, w, 5, "read hr%d" % i, 2))
+    b.append(line(90, y + 16, 90, y + 92, "ln", dash=True) + line(170, y + 16, 170, y + 92, "ln", dash=True))
+    b.append(T(180, y + 60, "footprint reads", "lectures d'empreinte", size=10.5, cls="mut") + '</g>')
+    return ('<svg class="cx hero-art" viewBox="0 0 420 260" aria-hidden="true" %s>%s</svg>' % (FONT, "".join(b)))
+
+
 # ---------------------------------------------------------------- 7. structure (steps 17 / 17b)
 
 def structure():
@@ -569,6 +601,23 @@ CSS = r"""
 .cx .bar-net{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-dasharray:4 3}
 .cx .shade{fill:var(--accent-soft);opacity:.8}.cx .sd-off{fill:var(--rust);opacity:.35}.cx .track{fill:var(--line)}
 .abstract{margin:1.5rem auto 0}
+.hero-art{width:100%;max-width:420px;height:auto;display:block;margin-left:auto}
+.hero-art .h30{animation:h30 9s ease-in-out infinite}
+.hero-art .hreads{animation:hfade 9s linear infinite}
+.hero-art .hreads rect{animation:hread 9s ease-out infinite both}
+.hero-art .harrow{animation:harrow 9s ease-in-out infinite}
+.hero-art .hr0{animation-delay:0.00s}
+.hero-art .hr1{animation-delay:0.15s}
+.hero-art .hr2{animation-delay:0.30s}
+.hero-art .hr3{animation-delay:0.45s}
+.hero-art .hr4{animation-delay:0.60s}
+.hero-art .hr5{animation-delay:0.75s}
+.hero-art .hr6{animation-delay:0.90s}
+@keyframes h30{0%{transform:translateX(-140px);opacity:0}18%,88%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+@keyframes hread{0%,22%{opacity:0;transform:translateY(-8px)}30%,100%{opacity:1;transform:none}}
+@keyframes hfade{0%,86%{opacity:1}100%{opacity:0}}
+@keyframes harrow{0%,50%{opacity:0}62%,86%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.hero-art *{animation:none!important}}
 """
 
 

@@ -14,7 +14,8 @@
 # Writes each figure as PDF and PNG, with a caption in <id>.caption.txt.
 #   A1  footprint length density, 30S and 70S, one line per genotype (NAR Fig. 3C, D)
 #   A2  metagene of 5' and 3' ends around the start codon, by footprint length
-#       (NAR Fig. 4A-D): WT in the main figure, every sample in A2_all_samples
+#       (NAR Fig. 4A-D): WT in the main figure, every sample in A2_all_samples;
+#       A2b the same WT map without read cutoff, each length on its own scale
 #   A3  initiator vs elongator tRNA reads, 30S and 70S, by genotype (NAR Fig. 5A)
 #   B1  where the reads go: ncRNA, genome and start-window regions (30S-seq Fig. 1c)
 #   B2  coverage along named genes, 30S over 70S, wild type (30S-seq Figs. 1d-e, 3d, 3g, 4c, 4f);
@@ -233,6 +234,44 @@ a2_caption <- paste0(
     "micrococcal nuclease rarely cuts 5' of G, so the white diagonals are a digestion bias, not missing data. ",
     "One library per fraction (n = 1). A read in two overlapping windows counts in both.")
 save_figure(a2, "A2_metagene_WT", 180, 150, a2_caption)
+
+# ---- A2b: the map of A2, clean: each length as a share of its own reads ----
+# No read cutoff: each row (footprint length) is divided by its own reads, so
+# that rare lengths are visible and the eye follows shapes, not depth. One
+# sequential hue. Labels say what the eye should find.
+clean <- ends[genotype == "WT"]
+clean[, share := 100 * reads / sum(reads), by = .(subunit, end, length)]
+cap99 <- quantile(clean$share, 0.99)
+lab <- data.table(subunit = "30S", end = factor(c("5' end", "3' end"), levels = levels(clean$end)),
+                  x = c(-58, -58), y = c(47, 47),
+                  text = c("the 5' end moves\nwith the length", "up to ~30 nt, the 3' end\nstays just before the start;\nlonger ones reach into the CDS"))
+a2b <- ggplot(clean, aes(offset, length)) +
+    geom_tile(aes(fill = share), width = 1, height = 1) +
+    geom_vline(xintercept = c(-0.5, 2.5), colour = palette_fp[["fg"]], linewidth = 0.25, linetype = "22") +
+    geom_label(data = lab, aes(x, y, label = text), hjust = 0, vjust = 1, size = 2.6, family = font_body,
+               colour = palette_fp[["fg"]], fill = "#ffffffd9", label.size = 0, lineheight = 0.95) +
+    facet_grid(end ~ subunit) +
+    scale_fill_gradientn(colours = c("#ffffff", "#e6ebd6", "#b5c28a", "#6f7f34", "#33401a"),
+                         limits = c(0, cap99), oob = squish, name = "% of the reads\nof that length",
+                         labels = function(x) paste0(round(x, 1))) +
+    guides(fill = guide_colourbar(barheight = unit(40, "mm"), barwidth = unit(3, "mm"))) +
+    scale_x_continuous(breaks = seq(x_range[1], x_range[2], 10), limits = x_range + c(-0.5, 0.5), expand = expansion(0)) +
+    scale_y_continuous(breaks = seq(15, y_range[2], 5), limits = y_range + c(-0.5, 0.5), expand = expansion(0)) +
+    labs(title = "Footprint ends around start codons, wild type: each length on its own scale",
+         x = "Position of the read end relative to the start codon (nt; 0 = first base of the start codon)",
+         y = "Footprint length (nt)") +
+    theme_fp() +
+    theme(legend.position = "right", panel.grid.major = element_blank(), panel.spacing = unit(5, "mm"),
+          panel.background = element_rect(fill = palette_fp[["surface"]], colour = palette_fp[["line"]]))
+a2b_caption <- paste0(
+    "A2b. The map of A2 redrawn so that shapes are easier to read: no read cutoff, and each row (footprint ",
+    "length) is shown as the share of its own reads at each position, so that rare lengths weigh as much as ",
+    "common ones (colour capped at ", round(cap99, 1), " %, the 99th percentile). 30S: the 5' ends form a ",
+    "diagonal (they move with the length), while the 3' ends of footprints up to about 30 nt stay just before ",
+    "the start codon; longer footprints have their 3' end inside the coding sequence. The 70S fraction shows the ",
+    "same pattern, fainter and noisier (fewer reads: isolated dark cells are lengths with few reads). Dashed lines: the start codon (0 to +2). The white diagonals at +1/+2 are the micrococcal nuclease ",
+    "bias of A2. One library per fraction (n = 1). A read in two overlapping windows counts in both.")
+save_figure(a2b, "A2b_metagene_clean_WT", 180, 150, a2b_caption)
 
 # All samples: reads per million aligned reads (step 9, MAPQ filter), so that
 # the mutants, with 6-16 times fewer aligned reads, are drawn on the same scale.
