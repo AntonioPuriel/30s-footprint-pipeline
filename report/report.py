@@ -370,6 +370,7 @@ FIG_TITLES = {
     "A1_footprint_lengths": ("Footprint lengths", "Longueur des empreintes"),
     "A3_trna_initiator": ("Initiator vs elongator tRNA", "ARNt initiateur et élongateurs"),
     "B1_read_fates": ("Where the reads go", "Où vont les lectures"),
+    "A2b_metagene_clean_WT": ("Read ends by length, each length on its own scale", "Extrémités par longueur, chaque longueur à sa propre échelle"),
     "A2_metagene_WT": ("Read ends around start codons, WT", "Extrémités autour des codons d'initiation, WT"),
     "A2_metagene_all_samples": ("Read ends, every sample", "Extrémités, tous les échantillons"),
     "B3_global_footprint": ("Global footprint", "Empreinte globale"),
@@ -401,7 +402,7 @@ SECTIONS = [
     ("where", t("Where the 30S sits", "Où se pose la 30S"),
      t("The 30S queues upstream of the start codon; C1 asks whether that queue changes in the mutants.",
        "La 30S fait la queue en amont du codon d'initiation ; C1 demande si cette queue change chez les mutants."),
-     ["A2_metagene_WT", "A2_metagene_all_samples", "B3_global_footprint", "B4_ends_2d", "B4_projections"], ["C1_metagene_genotypes"]),
+     ["A2b_metagene_clean_WT", "A2_metagene_WT", "A2_metagene_all_samples", "B3_global_footprint", "B4_ends_2d", "B4_projections"], ["C1_metagene_genotypes"]),
     ("urbs", t("Upstream 30S binding sites", "Sites de fixation de la 30S en amont"),
      t("Sites called with the 30S-seq rule and an empirical FDR (step 15), and what happens to them in ΔrbfA and ΔksgA (15b).",
        "Sites appelés avec la règle de 30S-seq et un FDR empirique (étape 15), et ce qu'ils deviennent chez ΔrbfA et ΔksgA (15b)."),
@@ -907,7 +908,9 @@ nav.toc a.active,.menu.active>summary{text-decoration:underline;text-decoration-
 .lang button[aria-pressed=true],.theme button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
 main{max-width:1180px;margin:0 auto;padding:0 1.25rem 4rem}
 section{padding-top:3.5rem;scroll-margin-top:3.5rem}
-.hero{padding:4rem 0 1rem}
+.hero{padding:4rem 0 1rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:0 2.5rem;align-items:center}
+.hero>.abstract{grid-column:1/-1}
+@media (max-width:900px){.hero{grid-template-columns:1fr}.hero-art{display:none}}
 .hero .kicker{color:var(--rust);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:.78rem}
 .hero h1{font-size:clamp(2rem,4.2vw,3.1rem);margin:.4rem 0 1rem;max-width:22ch}
 .hero .lede{font-size:1.15rem;max-width:62ch;color:var(--fg)}
@@ -1221,10 +1224,13 @@ def page(R, figdir, xlsx_path, sheets, M):
 <div class="theme" role="group" aria-label="Theme"><button type="button" data-t="light">☀ <span class="en">Light</span><span class="fr">Clair</span></button><button type="button" data-t="dark">☾ <span class="en">Dark</span><span class="fr">Sombre</span></button></div></div></header>
 <main>
 <div class="hero">
+<div class="hero-text">
 <div class="kicker">%(kicker)s</div>
 <h1>%(h1)s</h1>
 <p class="lede">%(lede)s</p>
 <p class="meta">%(meta)s</p>
+</div>
+%(hero_art)s
 %(abstract)s
 </div>
 
@@ -1276,7 +1282,7 @@ def page(R, figdir, xlsx_path, sheets, M):
 """ % {
         "fonts": font_faces(), "css": CSS + concepts.CSS, "nav": nav, "nav_all": nav_all,
         "top": top_cards(M), "c_all": t("Every uRBS", "Tous les uRBS"),
-        "score_fig": concept_html(M, "candidates"),
+        "score_fig": concept_html(M, "candidates"), "hero_art": concepts.hero(),
         "abstract": concepts.figure("abstract", concepts.abstract(), "The idea being tested", "L'idée mise à l'épreuve",
                                     "My proposal: some mRNAs whose start region is folded would let the 30S in through an upstream site. Each step of the workflow tests one part: section 1 lists the questions and what held.",
                                     "Ma proposition : certains ARNm dont la région d'initiation est repliée laisseraient entrer la 30S par un site en amont. Chaque étape du workflow en teste une partie : la section 1 liste les questions et ce qui a tenu.", t).replace('class="concept"', 'class="concept abstract"', 1),
