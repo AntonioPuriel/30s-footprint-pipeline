@@ -11,3 +11,4 @@ data/
 *.bw
 slurm-*.out
 notes/
+__pycache__/
