@@ -55,5 +55,6 @@ jobs:
           test -f results/12_conservation/conservation_motifs.tsv
           test -f results/12_conservation/orthologs.tsv
           test -f results/12_conservation/ortholog_metrics.tsv
+          test -f results/13_candidates/candidates.tsv
       - name: Launcher script parses
         run: bash -n slurm/run_all.sh

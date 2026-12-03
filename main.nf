@@ -23,6 +23,7 @@ include { ACCESSIBILITY                           } from './modules/access'
 include { MOTIFS                                  } from './modules/motifs'
 include { SEED_SUMMARY                            } from './modules/seeds'
 include { ORTHOLOGS; CONSERVATION                 } from './modules/conservation'
+include { PRIORITISE                              } from './modules/prioritise'
 
 workflow {
 
@@ -211,9 +212,11 @@ workflow {
                              seed: "species\tmetric\tvalue\n")
             CONSERVATION(fasta, ASSIGN_TSS.out.genes, tested_genes.first(), urbs_sites.first(), panel, orthologs,
                          file("${projectDir}/bin/sd_conservation.awk", checkIfExists: true))
+            conservation_motifs = CONSERVATION.out.motifs
         }
         else {
             log.warn "Step 19 (conservation) skipped: download the genomes of the panel (slurm/fetch_conservation.sh) and give --conservation_dir"
+            conservation_motifs = channel.of(file("${projectDir}/assets/empty.tsv", checkIfExists: true))
         }
 
         CALL_URBS.out.metrics
@@ -244,12 +247,23 @@ workflow {
                 .combine(reference.map { genotype, t30, _n30, _t70, _n70 -> tuple(genotype, t30) }),
             ref_sites,
             file("${projectDir}/bin/compare_sites.awk", checkIfExists: true))
-        COMPARE_SITES.out.sites
+        site_comparison = COMPARE_SITES.out.sites
             .collectFile(name: 'site_comparison.tsv', keepHeader: true, skip: 1, sort: { f -> f.name },
                          storeDir: "${params.outdir}/08_urbs/genotypes")
         COMPARE_SITES.out.metrics
             .collectFile(name: 'genotype_comparison.tsv', storeDir: "${params.outdir}/reports",
                          sort: { f -> f.name }, seed: "genotype\tmetric\tvalue\n")
+
+        // ---- Step 20: ranked candidate list (seed 1 for steps 16-17) ----
+        def seed_one = { ch -> ch.filter { seed, _f -> seed == 1 }.map { _seed, f -> f }.first() }
+        PRIORITISE(
+            urbs_sites.first(),
+            seed_one.call(USD_PAIRING.out.sites),
+            seed_one.call(ACCESSIBILITY.out.sites),
+            seed_one.call(ACCESSIBILITY.out.start),
+            site_comparison.ifEmpty(file("${projectDir}/assets/empty.tsv", checkIfExists: true)).first(),
+            conservation_motifs.first(),
+            file("${projectDir}/bin/prioritise.awk", checkIfExists: true))
     }
     else {
         log.warn "Step 15 (uRBS) skipped: give the transcription start sites with --tss_gff (RegulonDB PromoterSet.gff3)"

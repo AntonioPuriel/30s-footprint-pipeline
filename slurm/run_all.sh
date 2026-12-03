@@ -317,6 +317,16 @@ report="$BASE/results/run_all_report.txt"
             OFS='\t' "$BASE/results/12_conservation/conservation_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
         echo
     fi
+    if [ -f "$BASE/results/13_candidates/candidates.tsv" ]; then
+        echo "== Ranked candidates (13_candidates/candidates.tsv): the first 10 per genotype and region"
+        echo "   uRBS_fdr first, then score = mean percentile of strength, uSD (dG_excess), access (dG_total), conservation"
+        awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i }
+            NR == 1 || $c["rank"] <= 10 {
+                print $c["genotype"], $c["region"], $c["rank"], $c["gene"], $c["site_start"], $c["uRBS_fdr"],
+                      $c["ratio_30S_70S"], $c["sd_motif"], $c["dG_excess"], $c["dG_total"], $c["usd_excess"], $c["score"] }' \
+            OFS='\t' "$BASE/results/13_candidates/candidates.tsv"
+        echo
+    fi
     echo "== Disk"
     du -sh "$BASE/results" "$BASE/work"
 } > "$report"

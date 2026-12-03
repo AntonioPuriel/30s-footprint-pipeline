@@ -2,11 +2,14 @@
 # Figures from the pipeline results (docs/figures_plan.md).
 #
 # Usage: Rscript report/figures.R <results dir> [<output dir>] [<RegulonDB TUSet.gff3>] [<genome FASTA>] [<panel>]
+#                                [<30S-seq supplementary table>]
 #   output dir: <results dir>/figures by default
 #   TUSet.gff3: RegulonDB transcription units, for B3 (first genes of operons);
 #   B3 is skipped without it. A tu_source.txt next to it (date, md5) goes in the caption.
 #   genome FASTA: the reference of the run, for B8 (sequence of each PreStart region).
 #   panel: the genomes of step 19 (assets/conservation_panel.tsv by default), for C7.
+#   30S-seq supplementary table: media-2.xlsx of Jagodnik et al. 2025 (bioRxiv
+#   10.1101/2025.04.04.647229), Table 3 (uRBS), for C4; needs readxl. C4 is skipped without it.
 #
 # Writes each figure as PDF and PNG, with a caption in <id>.caption.txt.
 #   A1  footprint length density, 30S and 70S, one line per genotype (NAR Fig. 3C, D)
@@ -24,6 +27,10 @@
 #       needs 09_usd/usd_sites.tsv (step 16)
 #   B8  genes ranked by 30S/70S in PreStart, with the share carrying AGGAG per group of 50
 #       (30S-seq Fig. 3b); needs the genome FASTA
+#   C1  30S and 70S read ends around start codons, genotypes overlaid (share of each library)
+#   C2  uRBS per genotype, against the wild type subsampled to the depth of each mutant (step 15b)
+#   C3  the wild-type uRBS_fdr sites in each mutant: site / Start and site / window (step 15b)
+#   C4  wild-type FarUTR sites on a 30S-seq uRBS, by class; C4b what became of each 30S-seq uRBS here
 #   C5  accessibility of the wild-type sites against matched background (step 17)
 #   C6  anti-SD pairing against the energy to open the paired bases (steps 16-17)
 #   C5 and C6 are drawn only when the results have 10_access/ (step 17).
@@ -41,7 +48,7 @@ suppressPackageStartupMessages({
 })
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>] [<genome FASTA>] [<panel>]")
+if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>] [<genome FASTA>] [<panel>] [<30S-seq media-2.xlsx>]")
 results <- normalizePath(args[1], mustWork = TRUE)
 outdir  <- if (length(args) >= 2) args[2] else file.path(results, "figures")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
@@ -887,6 +894,249 @@ if (genome_file == "" || !file.exists(genome_file)) {
         " (p = ", signif(sp$p.value, 2), "). 30S-seq found AGGAG enriched among the genes with the most T-30S; ",
         "with 30S/70S no such trend is seen here. n = 1 per fraction.")
     save_figure(b8, "B8_prestart_ranking_WT", 180, 110, b8_caption)
+}
+
+# ---- C1: 30S and 70S footprint ends around the start codon, genotypes overlaid ----
+# Share of the read ends of each library at each offset (summed over lengths),
+# so that the shapes compare across depths: does the 30S queue upstream of the
+# start codon change in the mutants?
+c1_range <- c(-150, 40)
+c1_ends <- rbind(read_ends("metagene_5p.tsv", "5' end"), read_ends("metagene_3p.tsv", "3' end"))
+c1_ends <- c1_ends[, .(reads = sum(reads)), by = .(subunit, genotype, end, offset)]
+c1_ends[, share := reads / sum(reads), by = .(subunit, genotype, end)]
+# 30S 3' ends at -20 or upstream: the reads of FarUTR (step 14 regions)
+c1_up <- c1_ends[subunit == "30S" & end == "3' end",
+                 .(far = sum(share[offset <= -20]), reads = sum(reads)), by = genotype]
+c1_ends[, `:=`(genotype = as_genotype(genotype), end = factor(end, levels = c("5' end", "3' end")))]
+c1_up[, genotype := as_genotype(genotype)]
+setorder(c1_up, genotype)
+c1 <- ggplot(c1_ends[offset >= c1_range[1] & offset <= c1_range[2]],
+             aes(offset, share, colour = genotype, linetype = genotype)) +
+    annotate("rect", xmin = -0.5, xmax = 2.5, ymin = -Inf, ymax = Inf, fill = palette_fp[["soft"]]) +
+    geom_vline(xintercept = -19.5, colour = palette_fp[["muted"]], linewidth = 0.3, linetype = "22") +
+    geom_line(linewidth = 0.45) +
+    facet_grid(end ~ subunit, scales = "free_y") +
+    scale_colour_manual(values = genotype_colour, labels = genotype_expr, name = NULL) +
+    scale_linetype_manual(values = genotype_line, labels = genotype_expr, name = NULL) +
+    scale_x_continuous(breaks = seq(c1_range[1], c1_range[2], 25), expand = expansion(0)) +
+    scale_y_continuous(labels = label_percent(accuracy = 0.1)) +
+    labs(x = "Position of the read end relative to the start codon (nt; 0 = first base of the start codon)",
+         y = "Share of the read ends of each library",
+         title = "Footprint ends around start codons, wild type and mutants") +
+    theme_fp() +
+    theme(panel.spacing = unit(5, "mm"))
+c1_caption <- paste0(
+    "C1. Read ends around annotated start codons (step 14 windows, -300 to +100; -150 to +40 shown), summed over ",
+    "footprint lengths, as a share of all the ends of each library so that the mutant libraries, 8 to 16 times ",
+    "shallower in 30S, can be compared by shape. Shaded: the start codon; dashed line: -20, the limit between ",
+    "FarUTR and PreStart. 30S 3' ends at -20 or upstream (FarUTR): ",
+    paste0(genotype_labels[as.character(c1_up$genotype)], " ", percent(c1_up$far, accuracy = 0.1),
+           " of ", format(c1_up$reads, big.mark = ","), collapse = ", "),
+    ". One library per fraction and genotype (n = 1); a read in two overlapping windows counts in both.")
+save_figure(c1, "C1_metagene_genotypes", 180, 120, c1_caption)
+
+# ---- C2: uRBS per genotype, against the wild type at the same depth (step 15b) ----
+urbs_all <- read_table("08_urbs", "urbs_sites.tsv")
+c2_obs <- rbind(
+    urbs_all[uRBS == "yes", .(n = .N, measure = "uRBS (30S-seq rule)"), by = .(genotype)],
+    urbs_all[uRBS_fdr == "yes", .(n = .N, measure = "uRBS_fdr"), by = .(genotype)])
+c2_obs <- merge(CJ(genotype = genotype_levels, measure = c("uRBS (30S-seq rule)", "uRBS_fdr")), c2_obs,
+                by = c("genotype", "measure"), all.x = TRUE)
+c2_obs[is.na(n), n := 0]
+rare_file <- file.path(results, "08_urbs", "genotypes", "rarefaction.tsv")
+rare <- if (file.exists(rare_file)) fread(rare_file, sep = "\t") else data.table()
+c2_rare <- if (nrow(rare)) rbind(
+    rare[, .(median = median(urbs), lo = min(urbs), hi = max(urbs), measure = "uRBS (30S-seq rule)"), by = genotype],
+    rare[, .(median = median(urbs_fdr), lo = min(urbs_fdr), hi = max(urbs_fdr), measure = "uRBS_fdr"), by = genotype]
+) else data.table(genotype = character(), median = numeric(), lo = numeric(), hi = numeric(), measure = character())
+c2_obs[, genotype := as_genotype(genotype)]
+c2_rare[, genotype := as_genotype(genotype)]
+tested_all <- read_table("08_urbs", "tested_genes.tsv")
+c2_tested <- tested_all[, .N, by = genotype]
+c2 <- ggplot(c2_obs, aes(genotype, n)) +
+    geom_col(aes(fill = genotype), width = 0.6, alpha = 0.85) +
+    geom_pointrange(data = c2_rare, aes(y = median, ymin = lo, ymax = hi), colour = genotype_colour[["WT"]],
+                    shape = 21, fill = palette_fp[["surface"]], size = 0.35, linewidth = 0.5,
+                    position = position_nudge(x = 0.38)) +
+    geom_text(aes(label = n), vjust = -0.4, size = 2.6, colour = palette_fp[["fg"]], family = font_body) +
+    facet_wrap(~ measure, scales = "free_y") +
+    scale_fill_manual(values = genotype_colour, guide = "none") +
+    scale_x_discrete(labels = genotype_expr) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+    labs(x = NULL, y = "uRBS called", title = "Upstream 30S binding sites per genotype") +
+    theme_fp() +
+    theme(panel.grid.major.x = element_blank(), panel.spacing = unit(6, "mm"))
+# genes with a uRBS in each mutant: also in the wild type? tested there?
+genes_urbs <- urbs_all[uRBS == "yes", .(genes = list(unique(gene))), by = genotype]
+gset <- function(g) { x <- genes_urbs[genotype == g, genes]; if (length(x)) x[[1]] else character() }
+wt_tested <- tested_all[genotype == "WT", gene]
+mut_text <- vapply(setdiff(genotype_levels, "WT"), function(g) {
+    gs <- gset(g)
+    if (!length(gs)) return(paste0(genotype_labels[[g]], " none"))
+    paste0(genotype_labels[[g]], " ", paste(sort(gs), collapse = ", "), " (", sum(gs %in% gset("WT")),
+           " with a uRBS in the wild type, ", sum(gs %in% wt_tested), " tested there)")
+}, character(1))
+c2_caption <- paste0(
+    "C2. uRBS called in each genotype (bars; step 15): by the 30S-seq rule, and those that also pass the FDR of ",
+    "the position null. Open points: the wild type subsampled to the 30S and 70S depth of each mutant and called ",
+    "again (step 15b; median and range of ", if (nrow(rare)) max(rare$rep) else 0, " subsamples), drawn next to ",
+    "the mutant it matches. Genes tested (>= 10 30S Start reads): ",
+    paste0(genotype_labels[as.character(c2_tested$genotype)], " ", c2_tested$N, collapse = ", "),
+    ". The mutants have fewer uRBS than the wild type at their depth, so the drop is not only depth. Genes with ",
+    "a uRBS in the mutants: ", paste(mut_text, collapse = "; "), ". One library per fraction and genotype (n = 1).")
+save_figure(c2, "C2_urbs_genotypes", 150, 85, c2_caption)
+
+# ---- C3: the wild-type uRBS_fdr sites in each mutant (step 15b) ----
+# Two measures of a site's 30S signal in the mutant relative to the wild type:
+# site / Start (the measure of the rule) and site / rest of the start window
+# (independent of the Start reads, which drop in the mutants).
+cmp_file <- file.path(results, "08_urbs", "genotypes", "site_comparison.tsv")
+if (!file.exists(cmp_file)) {
+    message("C3 skipped: no 08_urbs/genotypes/site_comparison.tsv (step 15b)")
+} else {
+    cmp <- fread(cmp_file, sep = "\t")
+    cmp <- cmp[is.finite(log2_site_start) & is.finite(log2_site_window)]
+    cmp[, genotype := as_genotype(genotype)]
+    cmp[, signif := fifelse(p_site_window <= 0.05, "p <= 0.05 (site / window)", "p > 0.05")]
+    c3_lim <- max(abs(c(cmp$log2_site_start, cmp$log2_site_window)))
+    c3 <- ggplot(cmp, aes(log2_site_start, log2_site_window)) +
+        geom_hline(yintercept = 0, colour = palette_fp[["muted"]], linewidth = 0.3) +
+        geom_vline(xintercept = 0, colour = palette_fp[["muted"]], linewidth = 0.3) +
+        geom_abline(slope = 1, intercept = 0, colour = palette_fp[["muted"]], linewidth = 0.25, linetype = "22") +
+        geom_point(aes(size = mut_site, colour = region, shape = signif), alpha = 0.85, stroke = 0.6) +
+        facet_wrap(~ genotype, labeller = labeller(genotype = as_labeller(genotype_math, label_parsed))) +
+        scale_colour_manual(values = c(FarUTR = "#e09068", PreStart = "#4a5a22"), name = NULL) +
+        scale_shape_manual(values = c("p <= 0.05 (site / window)" = 16, "p > 0.05" = 1), name = NULL) +
+        scale_size(range = c(1.2, 4), trans = "sqrt", name = "Site reads\nin the mutant", breaks = c(5, 20, 80)) +
+        guides(shape = guide_legend(override.aes = list(size = 2.5)),
+               colour = guide_legend(override.aes = list(size = 2.5))) +
+        coord_equal(xlim = c(-c3_lim, c3_lim), ylim = c(-c3_lim, c3_lim)) +
+        labs(x = "log2 (site / Start), mutant over wild type", y = "log2 (site / rest of the window),\nmutant over wild type",
+             title = "Wild-type uRBS_fdr sites in the mutants") +
+        theme_fp() +
+        theme(legend.position = "right", panel.spacing = unit(6, "mm"))
+    c3_n <- cmp[, .(n = .N, up_start = sum(log2_site_start > 0), up_window = sum(log2_site_window > 0)), by = genotype]
+    setorder(c3_n, genotype)
+    c3_caption <- paste0(
+        "C3. The ", uniqueN(cmp[, .(locus_tag, site_start)]), " wild-type uRBS_fdr sites (step 15) counted in each ",
+        "mutant with the same coordinates (step 15b): 30S reads on the site over the Start reads of its gene ",
+        "(x, the measure of the 30S-seq rule) and over the rest of the gene's start window (y, independent of ",
+        "the Start reads), each as log2 of mutant over wild type. Dashed: x = y. Filled: Fisher p <= 0.05 for ",
+        "site / window; point size: site reads in the mutant (most sites have fewer than 10). Sites: ",
+        paste0(genotype_labels[as.character(c3_n$genotype)], " ", c3_n$n, " (", c3_n$up_start, " up by site / Start, ",
+               c3_n$up_window, " up by site / window)", collapse = "; "),
+        ". In the mutants the 30S share on the start codon drops, which raises site / Start on its own: points ",
+        "right of the dashed line. Sign tests over the sites in reports/genotype_comparison.tsv. One library per ",
+        "fraction and genotype (n = 1): per-site p-values are descriptive.")
+    save_figure(c3, "C3_sites_in_mutants", 180, 95, c3_caption)
+}
+
+# ---- C4: overlap with the uRBS of 30S-seq (Jagodnik et al. 2025, Table 3), wild type ----
+# Independent data and protocol: is a 30S-seq uRBS found where these data call
+# one? Overlap: the two intervals (5' to 3' end, from the start codon) share at
+# least one nucleotide in the same gene (matched by gene name).
+s30_file <- if (length(args) >= 6) args[6] else ""
+if (s30_file == "" || !file.exists(s30_file) || !requireNamespace("readxl", quietly = TRUE)) {
+    message("C4 skipped: give the 30S-seq supplementary table (media-2.xlsx) as sixth argument; needs readxl")
+} else {
+    t3 <- as.data.table(suppressMessages(readxl::read_excel(s30_file, "uRBSs and longRBSs", col_names = FALSE,
+                                                            col_types = "text")))
+    t3[, row := .I]
+    # uRBS first; the longRBS follow after an empty row
+    gap <- t3[is.na(...1) & is.na(...2) & row > 5, min(row)]
+    t3 <- t3[grepl("^-?[0-9]+$", ...4)]
+    s30 <- t3[, .(gene = ...2, utr = as.numeric(...3), s5 = as.numeric(...4), s3 = as.numeric(...5),
+                  type = fifelse(row < gap, "uRBS", "longRBS"))]
+    s30_urbs <- s30[type == "uRBS"]
+    sites_wt <- urbs_all[genotype == "WT"]
+    tested_wt <- tested_all[genotype == "WT"]
+    overlaps <- function(g, a, b, ref) nrow(ref[gene == g & s5 <= b & s3 >= a]) > 0
+
+    # ---- C4: share of our FarUTR sites on a 30S-seq uRBS, by class ----
+    far <- sites_wt[region == "FarUTR"]
+    far[, cls := fifelse(uRBS_fdr == "yes", "uRBS_fdr", fifelse(uRBS == "yes", "uRBS", "site"))]
+    far[, hit := mapply(overlaps, gene, site_start, site_end, MoreArgs = list(ref = s30_urbs))]
+    c4_tab <- far[, .(n = .N, hit = sum(hit)), by = cls]
+    c4_tab[, `:=`(share = hit / n, cls = factor(cls, levels = c("site", "uRBS", "uRBS_fdr")))]
+    fisher_vs_site <- function(cl) {
+        a <- c4_tab[cls == cl]; b <- c4_tab[cls == "site"]
+        fisher.test(matrix(c(a$hit, a$n - a$hit, b$hit, b$n - b$hit), 2))$p.value
+    }
+    c4_tab[, p := fifelse(cls == "site", NA_real_, vapply(as.character(cls), fisher_vs_site, numeric(1)))]
+    c4_tab[, label := paste0(hit, " / ", n, fifelse(is.na(p), "", paste0("\np = ", signif(p, 2))))]
+    c4_colour <- c(site = "#7a7f86", uRBS = "#e09068", uRBS_fdr = "#4a5a22")
+    c4 <- ggplot(c4_tab, aes(cls, share, fill = cls)) +
+        geom_col(width = 0.6, alpha = 0.85) +
+        geom_text(aes(label = label), vjust = -0.25, size = 2.6, lineheight = 0.9, colour = palette_fp[["fg"]],
+                  family = font_body) +
+        scale_fill_manual(values = c4_colour, guide = "none") +
+        scale_x_discrete(labels = c(site = "Other sites", uRBS = "uRBS\n(rule only)", uRBS_fdr = "uRBS_fdr")) +
+        scale_y_continuous(labels = label_percent(), limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
+        labs(x = NULL, y = "FarUTR sites on a 30S-seq uRBS",
+             title = "Wild-type FarUTR sites found by 30S-seq") +
+        theme_fp() +
+        theme(panel.grid.major.x = element_blank())
+    c4_caption <- paste0(
+        "C4. Wild-type FarUTR sites of step 15 (3' end at -20 or upstream) that overlap one of the ",
+        nrow(s30_urbs), " uRBS of 30S-seq (Jagodnik et al. 2025, Table 3: Free- and translating 30S, ",
+        "three replicates, an independent protocol) in the same gene, by class. p: Fisher's exact test against ",
+        "the other sites. The other sites are 30S peaks too, and 30S-seq often calls several uRBS in one 5'UTR (",
+        nrow(s30_urbs), " uRBS in ", uniqueN(s30_urbs$gene), " genes), so ", percent(c4_tab[cls == "site", share]),
+        " of them already fall on one; the uRBS_fdr do ", sprintf("%.1f", c4_tab[cls == "uRBS_fdr", share] /
+        c4_tab[cls == "site", share]), " times as often, the rule-only uRBS ", sprintf("%.1f", c4_tab[cls == "uRBS",
+        share] / c4_tab[cls == "site", share]), " times. Genes matched by name; 30S-seq longRBS (",
+        nrow(s30[type == "longRBS"]), ", around the ",
+        "start codon) not counted. One library per fraction here (n = 1).")
+    save_figure(c4, "C4_overlap_30Sseq_WT", 120, 95, c4_caption)
+
+    # ---- C4b: what became of each 30S-seq uRBS in these data ----
+    s30_urbs[, tested := gene %in% tested_wt$gene]
+    s30_urbs <- merge(s30_urbs, tested_wt[, .(gene, our_utr = utr_length)], by = "gene", all.x = TRUE)
+    best_class <- function(g, a, b) {
+        s <- sites_wt[gene == g & site_start <= b & site_end >= a]
+        if (!nrow(s)) "No site" else if (any(s$uRBS_fdr == "yes")) "uRBS_fdr" else if (any(s$uRBS == "yes"))
+            "uRBS (rule only)" else "Site, not a uRBS"
+    }
+    s30_urbs[, fate := "Gene not tested"]
+    s30_urbs[tested == TRUE & s5 < -our_utr, fate := "Upstream of our 5' region"]
+    s30_urbs[tested == TRUE & s5 >= -our_utr, fate := mapply(best_class, gene, s5, s3)]
+    fate_levels <- c("uRBS_fdr", "uRBS (rule only)", "Site, not a uRBS", "No site", "Upstream of our 5' region")
+    fate_colour <- c("uRBS_fdr" = "#4a5a22", "uRBS (rule only)" = "#e09068", "Site, not a uRBS" = "#7a7f86",
+                     "No site" = "#d8ddcd", "Upstream of our 5' region" = "#f3c3a5")
+    bins <- c(-Inf, -200, -100, -50, -21)
+    bin_labels <- c("-200 or\nupstream", "-199 to\n-100", "-99 to\n-50", "-49 to\n-21")
+    s30_urbs[, bin := cut(s3, bins, labels = bin_labels)]
+    c4b_d <- s30_urbs[fate != "Gene not tested", .N, by = .(bin, fate)]
+    c4b_d[, fate := factor(fate, levels = rev(fate_levels))]
+    c4b <- ggplot(c4b_d, aes(bin, N, fill = fate)) +
+        geom_col(width = 0.65) +
+        scale_fill_manual(values = fate_colour, breaks = fate_levels, name = NULL) +
+        scale_y_continuous(expand = expansion(mult = c(0, 0.05))) +
+        labs(x = "3' end of the 30S-seq uRBS relative to the start codon (nt)", y = "30S-seq uRBS",
+             title = "30S-seq uRBS in the genes tested here") +
+        theme_fp() +
+        theme(legend.position = "right", panel.grid.major.x = element_blank())
+    fates <- s30_urbs[, .N, by = fate]
+    fn <- function(f) { x <- fates[fate == f, N]; if (length(x)) x else 0L }
+    named <- function(g) {
+        x <- s30[gene == g]
+        if (!nrow(x)) return(paste0(g, ": not in Table 3"))
+        paste0(g, ": ", paste0(x$type, " ", x$s5, " to ", x$s3, collapse = ", "), " (",
+               if (g %in% tested_wt$gene) "tested here" else "not tested here", ")")
+    }
+    c4b_caption <- paste0(
+        "C4b. The ", nrow(s30_urbs), " uRBS of 30S-seq (Table 3) in these wild-type data. ", fn("Gene not tested"),
+        " are in genes not tested here (fewer than 10 30S Start reads, no confirmed RegulonDB TSS or another ",
+        "gene name) and are not drawn. The other ", nrow(s30_urbs) - fn("Gene not tested"), ", in ",
+        uniqueN(s30_urbs[tested == TRUE, gene]), " genes, by the position of their 3' end: overlapped by a ",
+        "uRBS_fdr (", fn("uRBS_fdr"), "), a uRBS by the rule only (", fn("uRBS (rule only)"), "), another site ",
+        "of step 15 (", fn("Site, not a uRBS"), "), no site (", fn("No site"), "), or upstream of the 5' region ",
+        "used here (", fn("Upstream of our 5' region"), "; 30S-seq takes the most distal known TSS). ",
+        "Most 30S-seq uRBS in tested genes are seen as 30S sites here, few pass the uRBS rule: one library per ",
+        "fraction here against three replicates and two 30S fractions there. Named genes: ",
+        paste(vapply(c("focA", "skp", "tisB"), named, character(1)), collapse = "; "), ".")
+    save_figure(c4b, "C4b_30Sseq_recovery_WT", 170, 90, c4b_caption)
+    fwrite(s30_urbs[order(gene, s5)], file.path(outdir, "C4_30Sseq_uRBS_matches.tsv"), sep = "\t")
 }
 
 # ---- C5, C6: accessibility of the uRBS (step 17), wild type ----
