@@ -296,6 +296,73 @@ def findings(M):
     return cards
 
 
+def question_html(M):
+    """Section 1: why the analysis, the central question and the questions each part answers."""
+    f = M["c4"].get("uRBS_fdr", {})
+    qs = [
+        ("P1", t("Are there upstream 30S sites in independent data, once chance is ruled out?",
+                 "Y a-t-il des sites 30S en amont dans des données indépendantes, une fois le hasard écarté ?"),
+         "15 · 15b", "yes",
+         t("Yes: %s of %s WT uRBS pass the per-gene permutations, and %s of %s FarUTR uRBS_fdr fall on a 30S-seq uRBS." % (fmt_n(M.get("urbs_WT_urbs_fdr")), fmt_n(M.get("urbs_WT_urbs")), f.get("on_30Sseq_uRBS"), f.get("sites")),
+           "Oui : %s des %s uRBS WT passent les permutations par gène, et %s des %s uRBS_fdr FarUTR tombent sur un uRBS de 30S-seq." % (fmt_n(M.get("urbs_WT_urbs_fdr")), fmt_n(M.get("urbs_WT_urbs")), f.get("on_30Sseq_uRBS"), f.get("sites"))),
+         ["B6", "C4"]),
+        ("P2", t("Do they need a mature 30S?", "Ont-ils besoin d'une 30S mature ?"),
+         "15b", "yes",
+         t("The ΔrbfA and ΔksgA mutants, whose 30S matures badly, keep far fewer uRBS at equal depth; one library each (n = 1).",
+           "Les mutants ΔrbfA et ΔksgA, dont la 30S mûrit mal, gardent beaucoup moins d'uRBS à profondeur égale ; une banque chacun (n = 1)."),
+         ["C2"]),
+        ("P3", t("Does the 30S recognise them through a Shine-Dalgarno-like motif?", "La 30S les reconnaît-elle par un motif de type Shine-Dalgarno ?"),
+         "16 · 18", "partial",
+         t("In part: FarUTR uRBS pair with the anti-SD beyond their composition in most draws; in PreStart the pairing follows G+C.",
+           "En partie : les uRBS FarUTR s'apparient à l'anti-SD au-delà de leur composition dans la plupart des tirages ; en PreStart, l'appariement suit le G+C."),
+         ["B7"]),
+        ("P4", t("Are they a side entrance: an open upstream site when the start region is folded?",
+                 "Sont-ils une entrée latérale : un site ouvert en amont quand la région d'initiation est repliée ?"),
+         "17 · 17b", "yes",
+         t("In the expected direction, but fragile: p = %s with n = %s genes, without correction for multiple tests." % (fmt_p(M.get("start_p")), fmt_n(M.get("start_n"))),
+           "Dans le sens attendu, mais fragile : p = %s avec n = %s gènes, sans correction pour tests multiples." % (fmt_p(M.get("start_p")), fmt_n(M.get("start_n")))),
+         ["C5"]),
+        ("P5", t("Are they kept in related bacteria?", "Sont-ils gardés chez des bactéries proches ?"),
+         "19", "no",
+         t("No clear difference from other SD-like motifs, with too few uSD to tell: no power, not a negative result.",
+           "Pas de différence nette avec les autres motifs SD, avec trop peu d'uSD pour trancher : sans puissance, pas un résultat négatif."),
+         ["C8"]),
+    ]
+    rows = "".join(
+        '<li class="q"><span class="qid">%s</span><div><p class="qq">%s</p><p class="qa"><span class="verdict %s">%s</span> %s '
+        '<span class="qsteps">%s %s · %s</span></p></div></li>'
+        % (qid, q, v, VERDICT[v], a, t("Steps", "Étapes"), st,
+           " ".join('<a href="#fig-%s">%s</a>' % (x, x) for x in figs))
+        for qid, q, st, v, a, figs in qs)
+    return ('<div class="qwrap"><div class="qctx">'
+            '<h3 class="serif">%s</h3><p>%s</p><p>%s</p></div>'
+            '<blockquote class="qmain"><span class="k">%s</span>%s</blockquote>'
+            '<h3 class="serif">%s</h3><ol class="qs">%s</ol>'
+            '<p class="qout"><b>%s</b> %s</p></div>'
+            % (t("Why it matters", "Pourquoi c'est important"),
+               t("In bacteria, the textbook model says the small ribosomal subunit (30S) lands right on the start region: its 16S rRNA pairs with the "
+                 "Shine-Dalgarno (SD) motif a few nucleotides before the start codon. Yet many mRNAs have long 5′ UTRs and weak or no SD, and some "
+                 "start regions are folded. Early studies found <i>standby sites</i>, upstream spots where the 30S waits before it reaches the start.",
+                 "Chez les bactéries, le modèle classique veut que la petite sous-unité du ribosome (30S) se pose directement sur la région d'initiation : "
+                 "son ARNr 16S s'apparie au motif Shine-Dalgarno (SD), quelques nucléotides avant le codon d'initiation. Pourtant beaucoup d'ARNm ont de "
+                 "longues 5′ UTR et un SD faible ou absent, et certaines régions d'initiation sont repliées. Des études pionnières ont trouvé des "
+                 "<i>sites d'attente</i> (standby sites), en amont, où la 30S patiente avant d'atteindre l'initiation."),
+               t("30S-seq (Jagodnik et al. 2025) mapped where the 30S binds across the <i>E. coli</i> transcriptome and found hundreds of upstream "
+                 "binding sites (uRBS), some more than 100 nt before the start, several of which change expression. Here I ask the same question with "
+                 "independent public data (Sharma &amp; Anand 2019) that also include two mutants of 30S maturation, ΔrbfA and ΔksgA.",
+                 "30S-seq (Jagodnik et al. 2025) a cartographié où se fixe la 30S sur tout le transcriptome d'<i>E. coli</i> et a trouvé des centaines "
+                 "de sites de fixation en amont (uRBS), parfois à plus de 100 nt de l'initiation, dont plusieurs modifient l'expression. Ici je pose la "
+                 "même question avec des données publiques indépendantes (Sharma &amp; Anand 2019), qui incluent aussi deux mutants de la maturation "
+                 "de la 30S, ΔrbfA et ΔksgA."),
+               t("Central question", "Question centrale"),
+               t("Does the <i>E. coli</i> 30S often bind the 5′ UTR far from the start, and do these sites act as a side entrance when the start region is folded?",
+                 "La 30S d'<i>E. coli</i> se fixe-t-elle souvent dans la 5′ UTR loin de l'initiation, et ces sites servent-ils d'entrée latérale quand la région d'initiation est repliée ?"),
+               t("What each part of the analysis answers", "Ce à quoi répond chaque partie de l'analyse"), rows,
+               t("Out of reach with these data:", "Hors de portée avec ces données :"),
+               t("whether the uRBS change how much protein is made, and how the 30S then reaches the start codon. Both need experiments such as the reporters of 30S-seq.",
+                 "si les uRBS changent la quantité de protéine produite, et comment la 30S atteint ensuite le codon d'initiation. Les deux demandent des expériences, comme les rapporteurs de 30S-seq.")))
+
+
 VERDICT = {"yes": t("supports", "conforte"), "partial": t("partly", "en partie"), "no": t("does not support", "ne conforte pas")}
 
 # Figures: id -> (short title EN, FR)
@@ -778,6 +845,18 @@ def versions_rows(R):
                    for k, v in sorted(tools.items()))
 
 
+REPO_URL = "https://github.com/AntonioPuriel/30s-footprint-pipeline"
+DOI = "10.5281/zenodo.24780690"  # concept DOI: every version, the one to cite
+DOI_LINK = '<a href="https://doi.org/%s">%s</a>' % (DOI, DOI)
+
+
+def pipeline_link(info):
+    """'AntonioPuriel/30s-footprint-pipeline 0.1.0dev' with the repository name linked to GitHub."""
+    name, _, version = info.get("pipeline", "30s-footprint-pipeline").partition(" ")
+    out = '<a href="%s">%s</a>' % (REPO_URL, html.escape(name))
+    return out + (" " + html.escape(version) if version else "")
+
+
 def run_info(R):
     p = R.path("run_info.txt")
     info = {}
@@ -861,17 +940,17 @@ section{padding-top:3.5rem;scroll-margin-top:3.5rem}
 .step .body p{margin:0}
 .analogy{font-family:Literata,serif;font-style:italic;background:var(--rust-soft);border-radius:8px;padding:.6rem .8rem}
 .c-same{--c:var(--lab)}.c-adjusted{--c:#b8804a}.c-new{--c:var(--accent)}.c-added{--c:var(--rust)}
-.main-fig{margin:0 0 2rem;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1rem .8rem}
+.main-fig{margin:0 auto 2rem;max-width:800px;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1rem .8rem}
 .fig-frame{background:#fff;border-radius:8px;display:flex;justify-content:center}
 .fig-frame img{max-width:100%;height:auto;cursor:zoom-in;display:block}
 .main-fig figcaption{margin-top:.7rem;font-weight:600}
 .fig-id{font-family:Literata,serif;color:var(--rust);margin-right:.35rem}
 .cap{font-weight:400;font-size:.85rem;color:var(--muted);margin:.4rem 0 0;max-width:110ch}
-.carousel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem;margin-bottom:2rem}
+.carousel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem;margin:0 auto 2rem;max-width:800px}
 .slide{display:none;margin:0}
 .slide.active{display:block}
-.slide .fig-frame{height:440px}
-.slide .fig-frame img{max-height:440px;width:auto;object-fit:contain}
+.slide .fig-frame{height:360px}
+.slide .fig-frame img{max-height:360px;width:auto;object-fit:contain}
 .slide figcaption{margin-top:.6rem;font-weight:600;min-height:2.6rem}
 .slide details{font-weight:400}
 .slide summary{cursor:pointer;color:var(--accent);font-size:.82rem}
@@ -902,9 +981,28 @@ tr.detail td{background:var(--bg);white-space:normal}
 .seeds.hold{background:var(--accent-soft);color:var(--accent)}.seeds.some{background:var(--rust-soft);color:var(--rust)}.seeds.none{background:var(--lab-soft);color:var(--lab)}
 ul.limits li{margin-bottom:.5rem}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:.82rem;padding:1.5rem 1.25rem;text-align:center}
-.zoom{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:50;padding:2rem;cursor:zoom-out}
+.zoom{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:50;padding:2rem;cursor:zoom-out;opacity:0;transition:opacity .25s ease}
 .zoom.on{display:flex}
-.zoom img{max-width:100%;max-height:100%;background:#fff;border-radius:8px}
+.zoom.show{opacity:1}
+.zoom .zc{background:#fff;border-radius:8px;max-width:100%;max-height:100%;transform-origin:center;transition:transform .25s ease}
+.zoom img.zc{display:block}
+.zoom div.zc{background:var(--surface);padding:1rem;box-sizing:border-box}
+.zoom div.zc svg{display:block;width:100%;height:auto}
+.zoom .zx{position:absolute;top:.8rem;right:1rem;border:0;background:#fff3;color:#fff;border-radius:999px;width:2.4rem;height:2.4rem;font-size:1.2rem;cursor:pointer}
+.concept svg{cursor:zoom-in}
+@media (prefers-reduced-motion:reduce){.zoom,.zoom .zc{transition:none}}
+.qwrap{max-width:900px}
+.qctx p{max-width:75ch}
+.qmain{margin:1.4rem 0;padding:1rem 1.3rem;border-left:5px solid var(--accent);background:var(--accent-soft);border-radius:0 12px 12px 0;font-family:Literata,serif;font-size:1.2rem}
+.qmain .k{display:block;font:600 .72rem "IBM Plex Sans",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:.3rem}
+ol.qs{list-style:none;padding:0;margin:0;display:grid;gap:.6rem}
+.q{display:flex;gap:.9rem;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem}
+.qid{font-family:Literata,serif;color:var(--rust);font-weight:600;min-width:1.8rem}
+.qq{margin:0;font-weight:600}
+.qa{margin:.3rem 0 0;font-size:.92rem;color:var(--muted)}
+.qa .verdict{margin-right:.3rem}
+.qsteps{display:inline-block;font-size:.8rem;margin-left:.2rem}
+.qout{font-size:.92rem;color:var(--muted);margin-top:1rem}
 .sturdy td{vertical-align:top}
 .sturdy td:first-child{min-width:15rem}
 .sturdy .sub{display:block;color:var(--muted);font-size:.78rem;margin-top:.15rem}
@@ -983,12 +1081,32 @@ JS = r"""
     thumbs.forEach(function(t,j){t.querySelector('img').src=slides[j].querySelector('img').src;t.onclick=function(){show(+t.dataset.i)}});
     c.querySelector('.prev').onclick=function(){show(i-1)};
     c.querySelector('.next').onclick=function(){show(i+1)};
+    slides.forEach(function(s,j){s._show=function(){show(j)}});
     show(0)});
-  // zoom
-  var z=document.createElement('div');z.className='zoom';z.innerHTML='<img alt="">';document.body.appendChild(z);
-  document.addEventListener('click',function(e){var im=e.target.closest('img[data-zoom]');
-    if(im){z.firstChild.src=im.src;z.classList.add('on')}else if(e.target.closest('.zoom')){z.classList.remove('on')}});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')z.classList.remove('on')});
+  // links to a figure that sits in a carousel open its slide
+  document.addEventListener('click',function(e){var a=e.target.closest('a[href^="#fig-"]');if(!a)return;
+    var id=a.getAttribute('href').slice(5);if(document.getElementById('fig-'+id))return;
+    var sl=document.querySelector('.slide[data-id="'+id+'"]');if(!sl)return;
+    e.preventDefault();sl._show();sl.closest('.carousel').scrollIntoView({behavior:'smooth',block:'center'})});
+  // zoom: the figure grows from its place; click, Esc or the cross close it
+  var z=document.createElement('div');z.className='zoom';z.innerHTML='<button class="zx" type="button" aria-label="close">✕</button>';
+  document.body.appendChild(z);var src=null,zc=null;
+  function fit(el){var w,h;if(el.tagName==='IMG'){w=el.naturalWidth;h=el.naturalHeight}else{var v=el.viewBox.baseVal;w=v.width;h=v.height}
+    var W=innerWidth*0.92,H=innerHeight*0.88,k=Math.min(W/w,H/h);return [w*k,h*k]}
+  function from(r1){var r2=zc.getBoundingClientRect();
+    return 'translate('+((r1.left+r1.width/2)-(r2.left+r2.width/2))+'px,'+((r1.top+r1.height/2)-(r2.top+r2.height/2))+'px) scale('+(r1.width/r2.width)+')'}
+  function open(el){src=el;var sz=fit(el);
+    if(el.tagName==='IMG'){zc=document.createElement('img');zc.src=el.src;zc.alt=el.alt}
+    else{zc=document.createElement('div');zc.appendChild(el.cloneNode(true))}
+    zc.className='zc';zc.style.width=sz[0]+'px';if(el.tagName==='IMG')zc.style.height=sz[1]+'px';
+    z.appendChild(zc);z.classList.add('on');zc.style.transition='none';zc.style.transform=from(el.getBoundingClientRect());
+    zc.getBoundingClientRect();zc.style.transition='';requestAnimationFrame(function(){z.classList.add('show');zc.style.transform='none'})}
+  function close(){if(!zc)return;var c=zc;zc=null;c.style.transform=(function(){zc=c;var f=from(src.getBoundingClientRect());zc=null;return f})();
+    z.classList.remove('show');setTimeout(function(){z.classList.remove('on');c.remove()},260)}
+  document.addEventListener('click',function(e){
+    var el=e.target.closest('img[data-zoom]')||e.target.closest('.concept svg');
+    if(el&&!e.target.closest('.zoom')){open(el)}else if(e.target.closest('.zoom')){close()}});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
   // candidates
   var D=JSON.parse(document.getElementById('cand-data').textContent),cols=D.cols,rows=D.rows;
   var show=['genotype','region','rank','gene','site_start','uRBS_fdr','ratio_30S_70S','sd_motif','dG_excess','dG_total','usd_excess','score'];
@@ -1049,7 +1167,7 @@ def font_faces():
 def page(R, figdir, xlsx_path, sheets, M):
     info = run_info(R)
     run_date = (info.get("completed") or "")[:10] or date.today().isoformat()
-    head = [("findings", t("Findings", "Résultats clés")), ("workflow", t("Workflow", "Workflow"))]
+    head = [("question", t("Question", "Question")), ("findings", t("Findings", "Résultats clés")), ("workflow", t("Workflow", "Workflow"))]
     figs = [(sid, title) for sid, title, _, _, _ in SECTIONS]
     tail = [("candidates", t("Candidates", "Candidats")), ("robustness", t("Robustness", "Robustesse")),
             ("limits", t("Limits", "Limites")), ("methods", t("Methods", "Méthodes")),
@@ -1074,7 +1192,7 @@ def page(R, figdir, xlsx_path, sheets, M):
         for n_, st, title, what, an, res in steps(M))
 
     sec_html = []
-    for i, (sid, title, intro, car, mains) in enumerate(SECTIONS, start=3):
+    for i, (sid, title, intro, car, mains) in enumerate(SECTIONS, start=4):
         body = concept_html(M, sid) + carousel_html(figdir, car) + "".join(figure_html(figdir, f, True) for f in mains)
         if sid == "usd":
             body += motif_table(R)
@@ -1090,7 +1208,7 @@ def page(R, figdir, xlsx_path, sheets, M):
     xlsx_b64 = b64(xlsx_path) if os.path.isfile(xlsx_path) else ""
     sheet_list = "".join("<tr><td>%s</td><td>%s</td></tr>" % (html.escape(n_), t(html.escape(en), html.escape(fr)))
                          for n_, en, fr in sheets)
-    nsec = 3 + len(SECTIONS)
+    nsec = 4 + len(SECTIONS)
 
     doc = """<!DOCTYPE html>
 <html lang="en" class="lang-en"><head><meta charset="utf-8">
@@ -1110,10 +1228,13 @@ def page(R, figdir, xlsx_path, sheets, M):
 %(abstract)s
 </div>
 
-<section id="findings"><div class="section-head"><span class="num">1</span><h2>%(f_title)s</h2></div>
+<section id="question"><div class="section-head"><span class="num">1</span><h2>%(q_title)s</h2></div>
+%(question)s</section>
+
+<section id="findings"><div class="section-head"><span class="num">2</span><h2>%(f_title)s</h2></div>
 <p class="intro">%(f_intro)s</p><div class="cards">%(cards)s</div></section>
 
-<section id="workflow"><div class="section-head"><span class="num">2</span><h2>%(w_title)s</h2></div>
+<section id="workflow"><div class="section-head"><span class="num">3</span><h2>%(w_title)s</h2></div>
 <p class="intro">%(w_intro)s</p><div class="legend-status">%(legend)s</div><div class="steps">%(steps)s</div></section>
 
 %(sections)s
@@ -1157,8 +1278,8 @@ def page(R, figdir, xlsx_path, sheets, M):
         "top": top_cards(M), "c_all": t("Every uRBS", "Tous les uRBS"),
         "score_fig": concept_html(M, "candidates"),
         "abstract": concepts.figure("abstract", concepts.abstract(), "The idea being tested", "L'idée mise à l'épreuve",
-                                    "My proposal: some mRNAs whose start region is folded would let the 30S in through an upstream site. Each step of the workflow tests one part; the key findings below say what held.",
-                                    "Ma proposition : certains ARNm dont la région d'initiation est repliée laisseraient entrer la 30S par un site en amont. Chaque étape du workflow en teste une partie ; les résultats clés ci-dessous disent ce qui a tenu.", t).replace('class="concept"', 'class="concept abstract"', 1),
+                                    "My proposal: some mRNAs whose start region is folded would let the 30S in through an upstream site. Each step of the workflow tests one part: section 1 lists the questions and what held.",
+                                    "Ma proposition : certains ARNm dont la région d'initiation est repliée laisseraient entrer la 30S par un site en amont. Chaque étape du workflow en teste une partie : la section 1 liste les questions et ce qui a tenu.", t).replace('class="concept"', 'class="concept abstract"', 1),
         "r_intro2": t("Each result of the analysis, wild type, with its effect, its numbers, its p-value (seed 1 · median over the draws when they differ), "
                       "the draws where it holds and whether it survives the composition (G+C) control. Reading: <b>solid</b>, holds in every draw "
                       "with p far from 0.05; <b>fragile</b>, p near 0.05, about 10 sites or only some draws; <b>control</b>, an expected result that "
@@ -1179,8 +1300,9 @@ def page(R, figdir, xlsx_path, sheets, M):
                 "Sites de fixation de la 30S en amont : ce que ces données confortent"),
         "lede": t("The 30S-seq workflow of Jagodnik et al. (2025), with the additions of my proposal, applied to the public 30S and 70S footprints of Sharma &amp; Anand (2019): wild type, ΔrbfA and ΔksgA. Each step says what it does, an analogy, and what it showed here.",
                   "Le workflow 30S-seq de Jagodnik et al. (2025), avec les ajouts de ma proposition, appliqué aux empreintes 30S et 70S publiques de Sharma &amp; Anand (2019) : type sauvage, ΔrbfA et ΔksgA. Chaque étape dit ce qu'elle fait, une analogie, et ce qu'elle a montré ici."),
-        "meta": t("Run of %s · %s · Nextflow %s · one library per fraction and genotype (n = 1)" % (run_date, html.escape(info.get("pipeline", "30s-footprint-pipeline")), html.escape(info.get("nextflow", "?"))),
-                  "Analyse du %s · %s · Nextflow %s · une banque par fraction et génotype (n = 1)" % (run_date, html.escape(info.get("pipeline", "30s-footprint-pipeline")), html.escape(info.get("nextflow", "?")))),
+        "meta": t("Run of %s · %s · DOI %s · Nextflow %s · one library per fraction and genotype (n = 1)" % (run_date, pipeline_link(info), DOI_LINK, html.escape(info.get("nextflow", "?"))),
+                  "Analyse du %s · %s · DOI %s · Nextflow %s · une banque par fraction et génotype (n = 1)" % (run_date, pipeline_link(info), DOI_LINK, html.escape(info.get("nextflow", "?")))),
+        "q_title": t("The biological question", "La question biologique"), "question": question_html(M),
         "f_title": t("Key findings", "Résultats clés"),
         "f_intro": t("Each card says whether the result supports the proposed analysis, with the figure behind it.",
                      "Chaque carte indique si le résultat conforte l'analyse proposée, avec la figure correspondante."),
