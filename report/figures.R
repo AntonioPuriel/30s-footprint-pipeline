@@ -1063,6 +1063,9 @@ if (s30_file == "" || !file.exists(s30_file) || !requireNamespace("readxl", quie
         fisher.test(matrix(c(a$hit, a$n - a$hit, b$hit, b$n - b$hit), 2))$p.value
     }
     c4_tab[, p := fifelse(cls == "site", NA_real_, vapply(as.character(cls), fisher_vs_site, numeric(1)))]
+    fwrite(c4_tab[order(cls), .(class = cls, sites = n, on_30Sseq_uRBS = hit, share = round(share, 3),
+                                fisher_p_vs_other_sites = signif(p, 3))],
+           file.path(outdir, "C4_overlap_counts.tsv"), sep = "\t")
     c4_tab[, label := paste0(hit, " / ", n, fifelse(is.na(p), "", paste0("\np = ", signif(p, 2))))]
     c4_colour <- c(site = "#7a7f86", uRBS = "#e09068", uRBS_fdr = "#4a5a22")
     c4 <- ggplot(c4_tab, aes(cls, share, fill = cls)) +
