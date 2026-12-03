@@ -740,6 +740,25 @@ def concept_html(M, sid):
                             "Comparing at equal depth", "Comparer à profondeur égale",
                             "Values of this run. At ΔksgA depth the wild type gives %s (%s–%s) uRBS_fdr against %s in ΔksgA." % (fmt_n(M.get("rare_ksgA")), fmt_n(lo), fmt_n(hi), fmt_n(M.get("urbs_ksgA_urbs_fdr"))),
                             "Valeurs de cette analyse. À la profondeur de ΔksgA, le type sauvage donne %s (%s–%s) uRBS_fdr contre %s chez ΔksgA." % (fmt_n(M.get("rare_ksgA")), fmt_n(lo), fmt_n(hi), fmt_n(M.get("urbs_ksgA_urbs_fdr"))), T))
+    if sid == "access":
+        return '<div class="concepts">%s</div>' % concepts.figure(
+            "structure", concepts.structure(), "Accessibility and its controls", "L'accessibilité et ses contrôles",
+            "Step 17 for each site and background window; step 17b for the start region of every tested gene.",
+            "Étape 17 pour chaque site et fenêtre de fond ; étape 17b pour la région d'initiation de chaque gène testé.", T)
+    if sid == "conservation":
+        return '<div class="concepts">%s</div>' % concepts.figure(
+            "conservation", concepts.conservation(), "Is the uSD kept at the same distance?", "L'uSD est-il gardé à la même distance ?",
+            "Illustrative genomes and motifs; the panel has 11 Enterobacterales, with Synechocystis as a distant contrast (step 19).",
+            "Génomes et motifs d'exemple ; le panel compte 11 Enterobacterales, avec Synechocystis comme contraste éloigné (étape 19).", T)
+    if sid == "candidates":
+        ex = next((r for r in M["cand"] if r.get("genotype") == "WT" and r.get("region") == "FarUTR"), None)
+        exd = {k: num(ex.get(k)) for k in ("pct_strength", "pct_usd", "pct_access", "pct_conservation", "score")} if ex else {}
+        if ex:
+            exd["gene"] = ex.get("gene", "")
+        return '<div class="concepts">%s</div>' % concepts.figure(
+            "score", concepts.score(exd), "How the candidates are ranked", "Comment les candidats sont classés",
+            "Step 20. The example is the first wild-type FarUTR candidate, with its percentiles in this run; the grey dots are illustrative.",
+            "Étape 20. L'exemple est le premier candidat FarUTR du type sauvage, avec ses percentiles dans cette analyse ; les points gris sont d'exemple.", T)
     if sid == "usd":
         return '<div class="concepts">%s</div>' % concepts.figure(
             "pairing", concepts.pairing(), "Anti-SD pairing and its control", "L'appariement anti-SD et son contrôle",
@@ -1088,6 +1107,7 @@ def page(R, figdir, xlsx_path, sheets, M):
 <h1>%(h1)s</h1>
 <p class="lede">%(lede)s</p>
 <p class="meta">%(meta)s</p>
+%(abstract)s
 </div>
 
 <section id="findings"><div class="section-head"><span class="num">1</span><h2>%(f_title)s</h2></div>
@@ -1099,7 +1119,7 @@ def page(R, figdir, xlsx_path, sheets, M):
 %(sections)s
 
 <section id="candidates"><div class="section-head"><span class="num">%(n_cand)d</span><h2>%(c_title)s</h2></div>
-%(top)s
+%(score_fig)s%(top)s
 <h3 class="serif">%(c_all)s</h3>
 <p class="intro">%(c_intro)s</p>
 <div class="tbl-tools"><input id="q" type="search" placeholder="Search a gene…">
@@ -1135,6 +1155,10 @@ def page(R, figdir, xlsx_path, sheets, M):
 """ % {
         "fonts": font_faces(), "css": CSS + concepts.CSS, "nav": nav, "nav_all": nav_all,
         "top": top_cards(M), "c_all": t("Every uRBS", "Tous les uRBS"),
+        "score_fig": concept_html(M, "candidates"),
+        "abstract": concepts.figure("abstract", concepts.abstract(), "The idea being tested", "L'idée mise à l'épreuve",
+                                    "My proposal: some mRNAs whose start region is folded would let the 30S in through an upstream site. Each step of the workflow tests one part; the key findings below say what held.",
+                                    "Ma proposition : certains ARNm dont la région d'initiation est repliée laisseraient entrer la 30S par un site en amont. Chaque étape du workflow en teste une partie ; les résultats clés ci-dessous disent ce qui a tenu.", t).replace('class="concept"', 'class="concept abstract"', 1),
         "r_intro2": t("Each result of the analysis, wild type, with its effect, its numbers, its p-value (seed 1 · median over the draws when they differ), "
                       "the draws where it holds and whether it survives the composition (G+C) control. Reading: <b>solid</b>, holds in every draw "
                       "with p far from 0.05; <b>fragile</b>, p near 0.05, about 10 sites or only some draws; <b>control</b>, an expected result that "
