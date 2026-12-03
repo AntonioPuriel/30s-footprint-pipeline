@@ -22,10 +22,10 @@ process ACCESSIBILITY {
     path start_awk    // bin/access_start.awk
 
     output:
-    path "access_sites.tsv",   emit: sites
+    tuple val(seed), path("access_sites.tsv"), emit: sites
     tuple val(seed), path("access_summary.tsv"), emit: summary
     path "contexts.tsv",       emit: contexts
-    path "start_access.tsv",   emit: start
+    tuple val(seed), path("start_access.tsv"), emit: start
     path "site_vs_start.tsv",  emit: site_vs_start
     tuple val(seed), path("start_summary.tsv"),  emit: start_summary
     tuple val("${task.process}"), val('viennarna'), eval("RNAplfold --version | grep -oE '[0-9]+(\\.[0-9]+)+' || true"), topic: versions
