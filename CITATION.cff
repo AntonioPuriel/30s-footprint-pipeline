@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this pipeline, please cite it as below."
+type: software
+title: "30s-footprint-pipeline"
+abstract: >-
+  Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw
+  reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S
+  binding sites (uRBS), with permutation-based FDR, depth-matched genotype
+  comparison, anti-Shine-Dalgarno pairing, accessibility, motifs, conservation
+  in orthologous 5' regions and a ranked candidate list. Built and run on public
+  Escherichia coli K-12 MG1655 data.
+authors:
+  - family-names: "Puriel Hernández"
+    given-names: "Antonio"
+    affiliation: "Université de Pau et des Pays de l'Adour (UPPA)"
+version: "1.0.0"
+date-released: "2026-12-03"
+license: MIT
+repository-code: "https://github.com/AntonioPuriel/30s-footprint-pipeline"
+keywords:
+  - Nextflow
+  - translation complex profiling
+  - ribosome footprints
+  - 30S ribosomal subunit
+  - translation initiation
+  - Shine-Dalgarno
+  - Escherichia coli
+  - bioinformatics pipeline
