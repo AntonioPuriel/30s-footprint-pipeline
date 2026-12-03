@@ -15,10 +15,12 @@ def _esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def T(x, y, en, fr=None, cls="", anchor="start", size=12, weight=None):
+def T(x, y, en, fr=None, cls="", anchor="start", size=12, weight=None, italic=False):
     """Text in both languages at (x, y)."""
     fr = en if fr is None else fr
     w = ' font-weight="%s"' % weight if weight else ""
+    if italic:
+        w += ' font-style="italic"'
     a = ' text-anchor="%s"' % anchor
     if en == fr:
         return '<text x="%g" y="%g" class="%s" font-size="%g"%s%s>%s</text>' % (x, y, cls, size, a, w, _esc(en))
@@ -311,6 +313,224 @@ def pairing():
     return svg(760, 262, "".join(b), "Anti-SD pairing and the shuffle control")
 
 
+# ---------------------------------------------------------------- 6. graphical abstract
+
+def _arrowhead(x, y, dx, dy, cls="arrh", s=7):
+    """Filled arrowhead at (x, y) pointing along (dx, dy)."""
+    n = (dx * dx + dy * dy) ** 0.5 or 1
+    ux, uy = dx / n, dy / n
+    px, py = -uy, ux
+    return '<path d="M%.1f %.1f L%.1f %.1f L%.1f %.1f z" class="%s"/>' % (
+        x, y, x - s * ux + s * .55 * px, y - s * uy + s * .55 * py, x - s * ux - s * .55 * px, y - s * uy - s * .55 * py, cls)
+
+
+def _hairpin(xl, xr, y0, ytop, r):
+    """Stem from the baseline y0 up to ytop, closed by a loop of radius r; base pairs as rungs."""
+    cx = (xl + xr) / 2
+    s = ['<path d="M%g %g V%g A%g %g 0 1 1 %g %g V%g" class="rna2" fill="none"/>' % (xl, y0, ytop, r, r, xr, ytop, y0)]
+    yy = y0 - 8
+    while yy > ytop + 4:
+        s.append(line(xl + 2, yy, xr - 2, yy, "bp", w=1.5))
+        yy -= 9
+    return "".join(s), cx
+
+
+def abstract():
+    """The hypothesis of the proposal in one picture, and the step that tests each part of it."""
+    b = []
+    y = 160
+    # mRNA with a hairpin over the start region
+    b.append(line(644, y, 860, y, "rna", w=3))
+    hp, cx = _hairpin(596, 644, y, 92, 24)
+    b.append(hp)
+    b.append(T(32, y + 4, "5′", anchor="end", cls="mut") + T(868, y + 4, "3′", cls="mut"))
+    b.append(rect(589, 112, 14, 30, "aug", 2))
+    b.append(T(584, 131, "AUG", anchor="end", size=11, weight=600, cls="ol"))
+    b.append(T(cx, 50, "main door: the start region, folded", "porte principale : la région d'initiation, repliée",
+               anchor="middle", size=11, weight=600, cls="lbl"))
+    # blocked 30S
+    b.append('<ellipse cx="%g" cy="%g" rx="44" ry="17" class="s30-off"/>' % (cx, y + 36))
+    b.append(T(cx, y + 41, "30S", anchor="middle", size=11, weight=600, cls="mut"))
+    b.append(T(cx + 52, y + 42, "✕", size=16, cls="ru", weight=600))
+    b.append(T(cx, y + 72, "cannot land on the AUG", "ne peut pas se poser sur l'AUG", anchor="middle", size=11, cls="mut"))
+    # uRBS with its uSD and a 30S on it
+    b.append('<ellipse cx="300" cy="%g" rx="56" ry="20" class="s30"/>' % (y + 16))
+    b.append(line(40, y, 596, y, "rna", w=3))
+    b.append(rect(262, y - 8, 76, 16, "urbs", 3))
+    b.append(rect(282, y - 6, 34, 12, "sd", 2))
+    b.append(T(299, y + 3.5, "uSD", anchor="middle", size=9.5, weight=600, cls="on-sd"))
+    b.append(T(300, y + 31, "30S", anchor="middle", size=11, weight=600, cls="lbl"))
+    b.append(T(300, 104, "side entrance: an upstream site (uRBS)", "entrée latérale : un site en amont (uRBS)",
+               anchor="middle", size=11, weight=600, cls="lbl"))
+    b.append(T(300, 120, "open, with an SD-like motif that pairs with the anti-SD", "ouvert, avec un motif SD qui s'apparie à l'anti-SD",
+               anchor="middle", size=10.5, cls="mut"))
+    # path from the uRBS to the start codon
+    b.append('<path d="M360 %g C 430 %g, 520 %g, 572 %g" class="harr" fill="none"/>' % (y + 26, y + 80, y + 70, y + 30))
+    b.append(_arrowhead(574, y + 27, 1, -0.9, "harrh"))
+    b.append(T(470, y + 92, "then reaches the start codon? (the hypothesis)", "puis atteint le codon d'initiation ? (l'hypothèse)",
+               anchor="middle", size=11, cls="ru", weight=600))
+    # what each step asks
+    chips = [("15", ["Are there sites?"], ["Y a-t-il des sites ?"]),
+             ("16", ["Do they pair with", "the anti-SD?"], ["S'apparient-ils", "à l'anti-SD ?"]),
+             ("17", ["Are they open?"], ["Sont-ils ouverts ?"]),
+             ("17b", ["Is the main door", "jammed?"], ["La porte principale", "est-elle coincée ?"]),
+             ("19", ["Are they kept in", "related bacteria?"], ["Sont-ils gardés chez", "des bactéries proches ?"]),
+             ("15b", ["Do the ΔrbfA and ΔksgA", "mutants lose them?"], ["Les mutants ΔrbfA et", "ΔksgA les perdent-ils ?"])]
+    cw, gap, x0, yc = 136, 8, 40, 276
+    for i, (n, en, fr) in enumerate(chips):
+        x = x0 + i * (cw + gap)
+        b.append(rect(x, yc, cw, 56, "chip", 8))
+        b.append(T(x + 10, yc + 17, n, size=11, weight=600, cls="ru"))
+        for k in range(max(len(en), len(fr))):
+            b.append(T(x + 10, yc + 33 + k * 14, en[k] if k < len(en) else "", fr[k] if k < len(fr) else "", size=10.5, cls="lbl"))
+    b.append(T(40, 264, "What each step asks", "Ce que demande chaque étape", size=11, weight=600, cls="mut"))
+    return svg(900, 342, "".join(b), "Graphical abstract: the hypothesis")
+
+
+# ---------------------------------------------------------------- 7. structure (steps 17 / 17b)
+
+def structure():
+    """Accessibility of a window, the opening cost beyond G+C, and the net balance dG_total."""
+    b = []
+    # panel 1: how open
+    b.append(T(20, 24, "1 · How open (acc)", "1 · À quel point c'est ouvert (acc)", weight=600, cls="lbl"))
+    y = 196
+    b.append(line(30, y, 150, y, "rna", w=3) + line(186, y, 318, y, "rna", w=3))
+    hp, _ = _hairpin(150, 186, y, 104, 18)
+    b.append(hp)
+    b.append(rect(52, y - 11, 60, 22, "win-open", 4))
+    b.append(T(82, y + 30, "open window:", "fenêtre ouverte :", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(82, y + 44, "acc high", "acc élevée", anchor="middle", size=10.5, cls="ol", weight=600))
+    b.append(rect(142, 120, 16, 66, "win-closed", 4))
+    b.append(T(136, 88, "paired window: acc low", "fenêtre appariée : acc faible", anchor="end", size=10.5, cls="ru", weight=600))
+    b.append(line(137, 92, 146, 118, "ln"))
+    b.append(rect(262, y - 7, 18, 14, "aug", 2))
+    b.append(line(246, y + 16, 300, y + 16, "rng") + line(246, y + 12, 246, y + 20, "rng") + line(300, y + 12, 300, y + 20, "rng"))
+    b.append(T(273, y + 30, "start region", "région d'initiation", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(273, y + 44, "−20 … +14 (17b)", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(20, 44, "RNAplfold: the chance that each base", "RNAplfold : la probabilité que chaque base", size=10.5, cls="mut"))
+    b.append(T(20, 58, "is unpaired, averaged over the window", "soit non appariée, moyennée sur la fenêtre", size=10.5, cls="mut"))
+    # panel 2: cost beyond G+C
+    x0, x1, yb, yt = 380, 540, 210, 86
+    b.append(T(360, 24, "2 · Cost beyond G+C", "2 · Coût au-delà du G+C", weight=600, cls="lbl"))
+    b.append(line(x0, yb, x1, yb, "ln") + line(x0, yb, x0, yt, "ln"))
+    rnd = random.Random(11)
+    for _ in range(34):
+        gx = rnd.uniform(0.05, 0.95)
+        gy = 0.15 + 0.7 * gx + rnd.gauss(0, 0.07)
+        b.append('<circle cx="%.1f" cy="%.1f" r="2.6" class="dot-bg"/>' % (x0 + gx * (x1 - x0), yb - gy * (yb - yt)))
+    b.append(line(x0 + 4, yb - 0.17 * (yb - yt), x1 - 4, yb - 0.85 * (yb - yt), "fit", w=1.5))
+    sx, sy_fit, sy = x0 + 0.5 * (x1 - x0), yb - 0.5 * (yb - yt), yb - 0.82 * (yb - yt)
+    b.append(line(sx, sy_fit - 2, sx, sy + 6, "obs", w=2) + _arrowhead(sx, sy + 5, 0, -1, "arrh-ol"))
+    b.append('<circle cx="%.1f" cy="%.1f" r="4.5" class="dot-site"/>' % (sx, sy))
+    b.append(T(sx + 8, sy + 2, "site", size=10.5, cls="ol", weight=600))
+    b.append(T(sx - 8, (sy + sy_fit) / 2 + 4, "dG_open_gc", anchor="end", size=10.5, cls="lbl", weight=600))
+    b.append(T((x0 + x1) / 2, yb + 16, "G+C of the window", "G+C de la fenêtre", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(x0 - 8, yt - 8, "dG_open: cost to open", "dG_open : coût d'ouverture", size=10.5, cls="mut"))
+    b.append(T(360, 244, "line: what G+C and length predict,", "droite : ce que prédisent G+C et longueur,", size=10.5, cls="mut"))
+    b.append(T(360, 258, "fitted on the background windows", "ajustée sur les fenêtres de fond", size=10.5, cls="mut"))
+    # panel 3: net balance
+    z = 150
+    b.append(T(590, 24, "3 · Net balance (dG_total)", "3 · Bilan net (dG_total)", weight=600, cls="lbl"))
+    b.append(line(596, z, 750, z, "ln"))
+    b.append(rect(606, z, 34, 70, "bar-wt", 2))
+    b.append(rect(656, z - 42, 34, 42, "bar-mut", 2))
+    b.append(rect(706, z, 34, 28, "bar-net", 2))
+    b.append(T(623, z + 90, "pairing", "appariement", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(673, z - 50, "opening", "ouverture", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(723, z + 44, "dG_total", anchor="middle", size=10.5, cls="lbl", weight=600))
+    b.append(T(642, z + 3, "+", size=14, cls="mut") + T(692, z + 3, "=", size=14, cls="mut"))
+    b.append(T(590, 254, "anti-SD duplex + cost of opening", "duplex anti-SD + coût d'ouverture", size=10.5, cls="mut"))
+    b.append(T(590, 268, "its paired bases (as in IntaRNA)", "de ses bases appariées (IntaRNA)", size=10.5, cls="mut"))
+    return svg(760, 282, "".join(b), "Accessibility, opening cost and dG_total")
+
+
+# ---------------------------------------------------------------- 8. conservation (step 19)
+
+def conservation():
+    """Orthologs aligned on their start codon: is the uSD at the same distance?"""
+    b = []
+    rows = [("Escherichia coli", "ref", 330, True), ("Citrobacter", "yes", 337, True), ("Salmonella", "yes", 322, True),
+            ("Klebsiella", "yes", 341, True), ("Serratia", "no", 258, True), ("Yersinia", "no", None, True)]
+    xs, xa, y0, dy = 180, 640, 58, 30
+    yN = y0 + dy * (len(rows) - 1)
+    b.append(rect(330 - 22, y0 - 16, 44, yN - y0 + 32, "shade", 4))
+    b.append(T(330, y0 - 24, "same distance ± 10 nt", "même distance ± 10 nt", anchor="middle", size=10.5, cls="mut"))
+    b.append(T(xa + 70, y0 - 24, "uSD", anchor="middle", size=10.5, weight=600, cls="lbl"))
+    b.append(T(xa + 106, y0 - 24, "SD", anchor="middle", size=10.5, weight=600, cls="lbl"))
+    for i, (name, kind, pos, canon) in enumerate(rows):
+        y = y0 + i * dy
+        b.append(T(20, y + 4, name, size=11.5, cls="lbl", italic=True))
+        b.append(line(xs, y, xa, y, "rna", w=2.2))
+        b.append(rect(xa, y - 6, 18, 12, "aug", 2))
+        if canon:
+            b.append(rect(xa - 34, y - 5, 22, 10, "sd", 2))
+        if pos is not None:
+            b.append(rect(pos - 13, y - 5, 26, 10, "sd" if kind != "no" else "sd-off", 2))
+        mark = {"ref": "·", "yes": "✓", "no": "–"}[kind]
+        b.append(T(xa + 70, y + 4, mark, anchor="middle", size=13, cls="ol" if kind == "yes" else "mut", weight=600))
+        b.append(T(xa + 106, y + 4, "✓", anchor="middle", size=13, cls="ol", weight=600))
+        if i == 0:
+            b.append(T(xa + 9, y - 10, "AUG", anchor="middle", size=9.5, weight=600, cls="ol"))
+    yt = yN + 34
+    b.append(T(20, yt, "Each gene's ortholog (reciprocal best hits) aligned on its start codon, with 420 nt upstream. The uSD is kept when the ortholog",
+               "L'orthologue de chaque gène (meilleurs hits réciproques) aligné sur son codon d'initiation, avec 420 nt en amont. L'uSD est gardé quand l'orthologue",
+               size=10.5, cls="mut"))
+    b.append(T(20, yt + 15, "has a motif at least as strong within 10 nt of the same distance. Expected: the share of positions of its 5′ region with such a motif.",
+               "a un motif au moins aussi fort à moins de 10 nt de la même distance. Attendu : la part des positions de sa région 5′ avec un tel motif.",
+               size=10.5, cls="mut"))
+    b.append(T(20, yt + 30, "Here 3 of 5 keep it; observed / expected compares that with chance. The canonical SD next to the AUG is the positive control.",
+               "Ici 3 sur 5 le gardent ; observé / attendu compare cela au hasard. Le SD canonique près de l'AUG est le contrôle positif.",
+               size=10.5, cls="mut"))
+    return svg(760, yt + 42, "".join(b), "Conservation of the uSD position")
+
+
+# ---------------------------------------------------------------- 9. candidate score (step 20)
+
+def score(example=None):
+    """Four evidences become percentiles among the uRBS of the same genotype and region; their mean is the score."""
+    ex = example or {}
+    gene = ex.get("gene", "")
+    vals = [ex.get(k) for k in ("pct_strength", "pct_usd", "pct_access", "pct_conservation")]
+    vals = [v if v is not None else d for v, d in zip(vals, (0.8, 0.9, 0.85, 1.0))]
+    sc = ex.get("score")
+    if sc is None:
+        sc = sum(vals) / len(vals)
+    rows = [("strength", "force", "30S/70S and −q", "30S/70S et −q"),
+            ("anti-SD pairing", "appariement anti-SD", "−dG_excess", "−dG_excess"),
+            ("access", "accès", "−dG_total", "−dG_total"),
+            ("conservation", "conservation", "uSD excess (FarUTR only)", "excès d'uSD (FarUTR seulement)")]
+    b = []
+    t_en = "Example: %s, among the WT FarUTR uRBS" % gene if gene else "Example: one uRBS among those of its genotype and region"
+    t_fr = "Exemple : %s, parmi les uRBS FarUTR du WT" % gene if gene else "Exemple : un uRBS parmi ceux de son génotype et de sa région"
+    b.append(T(20, 24, t_en, t_fr, weight=600, cls="lbl", italic=False))
+    x0, x1 = 250, 500
+    rnd = random.Random(13)
+    for i, ((en, fr, men, mfr), v) in enumerate(zip(rows, vals)):
+        y = 60 + i * 40
+        b.append(T(20, y, en, fr, size=11.5, weight=600, cls="lbl"))
+        b.append(T(20, y + 14, men, mfr, size=10.5, cls="mut"))
+        b.append(line(x0, y + 3, x1, y + 3, "grid", w=1))
+        for _ in range(16):
+            b.append('<circle cx="%.1f" cy="%.1f" r="3" class="dot-bg"/>' % (x0 + rnd.random() * (x1 - x0), y + 3))
+        b.append('<circle cx="%.1f" cy="%.1f" r="5.5" class="dot-site"/>' % (x0 + v * (x1 - x0), y + 3))
+        b.append(T(x1 + 16, y + 7, "%.2f" % v, size=11.5, weight=600, cls="ol"))
+    b.append(T(x0, 222, "0", anchor="middle", size=10, cls="mut") + T(x1, 222, "1", anchor="middle", size=10, cls="mut"))
+    b.append(T((x0 + x1) / 2, 222, "percentile", anchor="middle", size=10, cls="mut"))
+    # score and rank
+    sx = 600
+    b.append(T(sx, 60, "score = mean", "score = moyenne", size=11.5, weight=600, cls="lbl"))
+    b.append(rect(sx, 72, 140, 14, "track", 7) + rect(sx, 72, 140 * sc, 14, "bar-wt", 7))
+    b.append(T(sx + 140, 104, "%.2f" % sc, anchor="end", size=11.5, weight=600, cls="ol"))
+    b.append(T(sx, 136, "rank, within genotype", "rang, par génotype", size=11.5, weight=600, cls="lbl"))
+    b.append(T(sx, 150, "and region:", "et région :", size=11.5, weight=600, cls="lbl"))
+    b.append(rect(sx, 160, 140, 24, "chip", 6) + T(sx + 8, 176, "1 · uRBS_fdr, by score", "1 · uRBS_fdr, par score", size=10.5, cls="lbl"))
+    b.append(rect(sx, 190, 140, 24, "chip", 6) + T(sx + 8, 206, "2 · rule only, by score", "2 · règle seule, par score", size=10.5, cls="lbl"))
+    b.append(T(20, 250, "Equal weights, by choice: the table keeps every column so that the team can weigh them otherwise.",
+               "Poids égaux, par choix : le tableau garde chaque colonne pour que l'équipe les pondère autrement.", size=10.5, cls="mut"))
+    return svg(760, 262, "".join(b), "How the candidate score is built")
+
+
 CSS = r"""
 .concepts{display:grid;grid-template-columns:1fr;gap:1rem;margin-bottom:2rem}
 .concept{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1rem .8rem}
@@ -338,6 +558,17 @@ CSS = r"""
 .cx .nt{fill:var(--muted)}.cx .nt-sd{fill:var(--rust)}.cx .nt-asd{fill:var(--accent)}.cx .pair{stroke:var(--line)}
 .cx .mono{fill:var(--muted);font-family:ui-monospace,Consolas,monospace;letter-spacing:.12em}
 .cx .tick{stroke:var(--lab);opacity:.7}
+.cx .rna2{stroke:var(--fg);stroke-width:3;stroke-linejoin:round}.cx .bp{stroke:var(--muted)}
+.cx .s30-off{fill:none;stroke:var(--lab);stroke-width:1.5;stroke-dasharray:5 4}
+.cx .urbs{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1}
+.cx .harr{stroke:var(--rust);stroke-width:2;stroke-dasharray:6 4}.cx .harrh{fill:var(--rust)}
+.cx .chip{fill:var(--bg);stroke:var(--line)}
+.cx .win-open{fill:var(--accent);opacity:.22;stroke:var(--accent)}.cx .win-closed{fill:var(--rust);opacity:.22;stroke:var(--rust)}
+.cx .dot-bg{fill:var(--lab);opacity:.5}.cx .dot-site{fill:var(--accent);stroke:var(--surface);stroke-width:1.5}
+.cx .fit{stroke:var(--fg);stroke-dasharray:5 3}.cx .arrh-ol{fill:var(--accent)}
+.cx .bar-net{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-dasharray:4 3}
+.cx .shade{fill:var(--accent-soft);opacity:.8}.cx .sd-off{fill:var(--rust);opacity:.35}.cx .track{fill:var(--line)}
+.abstract{margin:1.5rem 0 0}
 """
 
 
