@@ -54,6 +54,8 @@ Not adaptable: Fig. 1b (PCA of replicates and RNA-seq), toeprints and β-galacto
 | C4 | **Overlap with the 806 uRBS of 30S-seq**: how many are recovered in an independent dataset, by distance to the start codon; *focA* −213 and *skp* as named examples | 30S-seq Table 3 (supplementary, uRBS list) |
 | C5 | Accessibility of the WT sites (uRBS_fdr, uRBS, other sites) against matched background, FarUTR and PreStart: mean P(unpaired), opening energy minus its G+C fit, anti-SD duplex + opening; Mann-Whitney p | **done** (`report/figures.R`, 02/12/2026, from `10_access/`, step 17) |
 | C6 | Anti-SD duplex (step 16) against the energy to open the paired bases (step 17), WT: background binned, uRBS and uRBS_fdr as points, lines of equal dG_total | **done** (`report/figures.R`, 02/12/2026) |
+| C7 | Conservation of the SD-like motif position in the orthologs of 11 Enterobacterales and *Synechocystis*, WT: observed / expected per genome, ordered by distance to *E. coli*; canonical SD, uSD, other motifs of the same 5′UTRs and of all genes | **done** (`report/figures.R`, 03/12/2026, from `12_conservation/`, step 19) |
+| C8 | Excess conservation per motif over the gradient (conserved − expected, per genome with an ortholog), by group, with the Mann-Whitney tests of step 19 | **done** (`report/figures.R`, 03/12/2026) |
 
 C4 is the strongest validation figure: independent data and protocol, same biological claim. With n = 1 it is presented as recovery, not as a test.
 

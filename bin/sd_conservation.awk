@@ -34,10 +34,14 @@
 #                tested (the Shine-Dalgarno; positive control)
 #
 # A motif at position d is conserved in a genome when the ortholog has an
-# SD-like motif of score >= T with its 3' end within d +- tol. Expected by
-# chance (p0): the share of positions x of the same region of the ortholog
-# (FarUTR groups: -U to -20, U the length of the query 5'UTR; canonical: -19
-# to -3) for which x +- tol holds such a motif.
+# SD-like motif of score >= T with its 3' end within d +- tol, and in the same
+# region: at -20 or upstream for the FarUTR groups (so that the canonical SD of
+# the ortholog does not count as a conserved uSD), at -3 or upstream for the
+# canonical SD. Expected by chance (p0): the share of positions x of the
+# ortholog for which x +- tol (with the same limit) holds such a motif; x from
+# -U to -20 for the FarUTR groups (U: length of the query 5'UTR) and from
+# -max(U, 40) to -3 for the canonical SD (chance of an SD anywhere in the
+# 5'UTR).
 #
 # Output (stdout): genotype threshold group species metric value
 #   per genome and pooled over the gradient genomes (species = gradient):
@@ -194,8 +198,10 @@ function ortholog_ends(a, l,    s, n, k, e) {
     }
 }
 
-function has_motif(a, l, d, t,    e) {
-    for (e = d - tol; e <= d + tol; e++) if (((a, l, e) in oend) && oend[a, l, e] >= t) return 1
+# A motif of score >= t ending within d +- tol, and at `cap` or upstream
+function has_motif(a, l, d, t, cap,    e, last) {
+    last = (d + tol < cap) ? d + tol : cap
+    for (e = d - tol; e <= last; e++) if (((a, l, e) in oend) && oend[a, l, e] >= t) return 1
     return 0
 }
 
@@ -210,10 +216,10 @@ function has_motif(a, l, d, t,    e) {
 function chance(a, l, t, lo, hi,    key, e, c, pc, x, hits, npos) {
     key = a SUBSEP l SUBSEP t SUBSEP lo SUBSEP hi
     if (key in p_chance) return p_chance[key]
-    # running count of 3' ends with a motif of score >= t
+    # running count of 3' ends with a motif of score >= t, at hi or upstream
     c = 0
     for (e = lo - tol - 1; e <= hi + tol; e++) {
-        if (((a, l, e) in oend) && oend[a, l, e] >= t) c++
+        if (e <= hi && ((a, l, e) in oend) && oend[a, l, e] >= t) c++
         pc[e] = c
     }
     hits = 0; npos = 0
@@ -305,7 +311,7 @@ END {
             }
             if (bk && cand_s[bk] >= tmin)
                 add_motif(g, "canonical", l, a + cand_i[bk] + cand_l[bk] - 2, substr(s, cand_i[bk], cand_l[bk]),
-                          cand_s[bk], -19, -3)
+                          cand_s[bk], (U > 40) ? -U : -40, -3)
             # FarUTR sites
             for (k = 1; k <= ns[g, l]; k++) {
                 if (s_r[g, l, k] != "FarUTR") continue
@@ -324,6 +330,7 @@ END {
     }
 
     # ---- genes with an ortholog ----
+    print "genotype", "threshold", "group", "species", "metric", "value"
     for (gi = 1; gi <= ngeno; gi++) {
         g = geno[gi]
         for (ai = 1; ai <= nacc; ai++) {
@@ -352,7 +359,7 @@ END {
             for (tt = 1; tt <= nt; tt++) {
                 t = T[tt]
                 if (m_sc[i] < t) continue
-                cons = has_motif(a, l, m_end[i], t)
+                cons = has_motif(a, l, m_end[i], t, m_hi[i])
                 pe = chance(a, l, t, m_lo[i], m_hi[i])
                 kk = m_g[i] SUBSEP t SUBSEP m_grp[i]
                 if (!(kk in known)) { known[kk] = 1; nk++; klist[nk] = kk }
@@ -371,7 +378,6 @@ END {
     }
 
     # ---- per genome and pooled ----
-    print "genotype", "threshold", "group", "species", "metric", "value"
     for (ki = 1; ki <= nk; ki++) {
         kk = klist[ki]; split(kk, kp, SUBSEP)
         for (ai = 0; ai <= nacc; ai++) {
