@@ -2,7 +2,7 @@
 
 Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw reads of 30S- and 70S-protected mRNA footprints to candidate upstream 30S binding sites (uRBS). Built and run on public data (*E. coli* K-12 MG1655).
 
-> **Status (02/12/2026):** prototype. Steps 7–16 are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (runs 680912 and 682436); step 17 (accessibility) is written and tested locally; step 18 (motifs) is written and tested on Pyrene with the tables of that run; steps 19–20 and the final report are planned.
+> **Status (03/12/2026): version 1.0.0.** Steps 7–20 and the final report are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (steps 16–18 over 10 seeds, run 688932). The values below are from those runs. Per-site and per-genotype results are exploratory: there is one library per genotype, without biological replicates.
 
 ## Workflow
 
@@ -64,8 +64,8 @@ flowchart TD
 
     S11 & S13 & S20 --> OUT[["results/<br/>reports, BAM, bigWig, candidates,<br/>run_info.txt, run_all_report.txt"]]
 
-    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15,S16,S17,S18 done
-    class S10,S19,S20 planned
+    class P0,P3,REF,S7,S8,S9,S11,S12,S13,S14,S15,S16,S17,S18,S19,S20 done
+    class S10 planned
     class G1,G2 gate
     class P1,P2,OUT data
 ```
@@ -260,6 +260,14 @@ Figures to produce, and what each one still needs: [docs/figures_plan.md](docs/f
 9. Step 20 (ranked candidates): written 03/12/2026, tested locally with the tables of run 699521: 105 WT uRBS (34 FarUTR, 71 PreStart), 4 ΔksgA, 3 ΔrbfA. WT FarUTR, first five (all `uRBS_fdr`): *ompF* (−59, AGGU, the uSD conserved in the 5 genomes with an ortholog), *gltB* (−128, AGGGGG, 10 of 11 genomes), *rpsJ* (−54, AGGAG, 11 of 11), *rplJ* (−138), *mdtU* (−69). The two genes validated in 30S-seq: *focA* is not tested (8 30S reads at its start), *skp* has a PreStart uRBS by the rule only (−22, AGGAG; rank 61 of 71) because its 5′UTR from the RegulonDB TSS is 27 nt, so no FarUTR site can be called there.
 10. Comparison with 30S-seq (figure C4, 03/12/2026, Table 3 of its supplement: 806 uRBS in 497 genes): of the WT FarUTR sites, 7 of 10 `uRBS_fdr` and 14 of 24 rule-only uRBS overlap a 30S-seq uRBS in the same gene, against 131 of 351 other sites (Fisher p = 0.048 and 0.051): the uRBS called here fall on 30S-seq uRBS about twice as often as other 30S sites, in an independent dataset. Of the 191 30S-seq uRBS in genes tested here, 121 are seen as a site of step 15 (24 of them uRBS), 63 have no site and 7 lie upstream of the 5′ region used here; 615 are in genes not tested here (too few reads or no TSS). *focA* is not tested here, and *skp* is a 30S-seq longRBS (−42 to −4).
 11. ~~The full report~~ (03/12/2026): `report/report.py`, HTML in English and French with the supplementary workbook.
+
+## Citation
+
+If you use this pipeline, please cite the archived release (DOI to be added once Zenodo archives v1.0.0):
+
+> Puriel Hernández, A. (2026). *30s-footprint-pipeline* (version 1.0.0) [Computer software]. Université de Pau et des Pays de l'Adour. https://github.com/AntonioPuriel/30s-footprint-pipeline
+
+GitHub shows the same reference under *Cite this repository* (from `CITATION.cff`). Please also cite the source datasets and the tools listed in `results/pipeline_info/` of your run.
 
 ## Open questions
 
