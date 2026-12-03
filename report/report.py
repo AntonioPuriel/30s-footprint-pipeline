@@ -532,7 +532,8 @@ CAND_COLS = ["genotype", "region", "rank", "gene", "locus_tag", "site_start", "s
 
 CSS = r"""
 :root{--bg:#f3f5ef;--surface:#ffffff;--fg:#1d2419;--muted:#5d6757;--line:#d8ddcd;--accent:#5b6e2c;--accent-soft:#e6ebd6;--rust:#a3552f;--rust-soft:#f6e6dc;--lab:#7a7f86;--lab-soft:#eceef0}
-@media (prefers-color-scheme:dark){:root{--bg:#141812;--surface:#1c2119;--fg:#e8ecdf;--muted:#9aa58f;--line:#323b2b;--accent:#b5c97a;--accent-soft:#2a3320;--rust:#e09068;--rust-soft:#3a271d;--lab:#a3a9b0;--lab-soft:#2a2e31}}
+:root{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141812;--surface:#1c2119;--fg:#e8ecdf;--muted:#9aa58f;--line:#323b2b;--accent:#b5c97a;--accent-soft:#2a3320;--rust:#e09068;--rust-soft:#3a271d;--lab:#a3a9b0;--lab-soft:#2a2e31}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif}
@@ -546,9 +547,9 @@ header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--b
 nav.toc{display:flex;gap:.9rem;overflow-x:auto;flex:1;font-size:.85rem;scrollbar-width:none}
 nav.toc a{color:var(--muted);text-decoration:none;white-space:nowrap}
 nav.toc a:hover{color:var(--fg)}
-.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
-.lang button{border:0;background:transparent;color:var(--muted);font:600 .8rem "IBM Plex Sans",sans-serif;padding:.3rem .75rem;cursor:pointer}
-.lang button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
+.lang,.theme{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button,.theme button{border:0;background:transparent;color:var(--muted);font:600 .8rem "IBM Plex Sans",sans-serif;padding:.3rem .75rem;cursor:pointer}
+.lang button[aria-pressed=true],.theme button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
 main{max-width:1180px;margin:0 auto;padding:0 1.25rem 4rem}
 section{padding-top:3.5rem;scroll-margin-top:3.5rem}
 .hero{padding:4rem 0 1rem}
@@ -612,7 +613,7 @@ section{padding-top:3.5rem;scroll-margin-top:3.5rem}
 .tbl-wrap{overflow:auto;max-height:620px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
 th{position:sticky;top:0;background:var(--accent);color:var(--surface);text-align:left;font-weight:600;padding:.45rem .6rem;white-space:nowrap;cursor:pointer}
-@media (prefers-color-scheme:dark){th{color:#141812}}
+:root[data-theme="dark"] th{color:#141812}
 td{padding:.38rem .6rem;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr.row:hover{background:var(--accent-soft);cursor:pointer}
 tr.detail td{background:var(--bg);white-space:normal}
@@ -640,8 +641,18 @@ JS = r"""
     var s=document.getElementById('q');if(s)s.placeholder=l==='fr'?'Chercher un gène…':'Search a gene…';
     try{localStorage.setItem('fp-lang',l)}catch(e){}}
   var saved=null;try{saved=localStorage.getItem('fp-lang')}catch(e){}
+  var lq=/[?&]lang=(en|fr)/.exec(location.search);if(lq)saved=lq[1];
   setLang(saved==='fr'?'fr':'en');
   document.querySelectorAll('.lang button').forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});
+  // light / dark: the saved choice, else ?theme=, else the system setting
+  function setTheme(th){if(th==='dark')root.setAttribute('data-theme','dark');else root.removeAttribute('data-theme');
+    document.querySelectorAll('.theme button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.t===th)});
+    try{localStorage.setItem('fp-theme',th)}catch(e){}}
+  var th=null;try{th=localStorage.getItem('fp-theme')}catch(e){}
+  var qm=/[?&]theme=(dark|light)/.exec(location.search);if(qm)th=qm[1];
+  if(!th)th=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+  setTheme(th);
+  document.querySelectorAll('.theme button').forEach(function(b){b.onclick=function(){setTheme(b.dataset.t)}});
   // carousels
   document.querySelectorAll('.carousel').forEach(function(c){
     var slides=c.querySelectorAll('.slide'),thumbs=c.querySelectorAll('.thumb'),i=0;
@@ -763,7 +774,8 @@ def page(R, figdir, xlsx_path, sheets, M):
 <style>%(fonts)s%(css)s</style></head>
 <body>
 <header class="top"><div class="bar"><span class="brand">30S footprints</span><nav class="toc">%(nav)s</nav>
-<div class="lang" role="group" aria-label="Language"><button type="button" data-l="en">EN</button><button type="button" data-l="fr">FR</button></div></div></header>
+<div class="lang" role="group" aria-label="Language"><button type="button" data-l="en">EN</button><button type="button" data-l="fr">FR</button></div>
+<div class="theme" role="group" aria-label="Theme"><button type="button" data-t="light">☀ <span class="en">Light</span><span class="fr">Clair</span></button><button type="button" data-t="dark">☾ <span class="en">Dark</span><span class="fr">Sombre</span></button></div></div></header>
 <main>
 <div class="hero">
 <div class="kicker">%(kicker)s</div>
