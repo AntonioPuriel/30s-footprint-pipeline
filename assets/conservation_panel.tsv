@@ -1,0 +1,14 @@
+accession	species	short	role	rank	clade
+GCF_000005845.2	Escherichia coli K-12 MG1655	E. coli	query	0	Enterobacteriaceae
+GCF_020097475.1	Escherichia fergusonii FDAARGOS_1499	E. fergusonii	gradient	1	Enterobacteriaceae
+GCF_028622335.1	Escherichia albertii BIA_5-2	E. albertii	gradient	1	Enterobacteriaceae
+GCF_000018045.1	Citrobacter koseri ATCC BAA-895	C. koseri	gradient	2	Enterobacteriaceae
+GCF_000006945.2	Salmonella enterica Typhimurium LT2	S. Typhimurium	gradient	2	Enterobacteriaceae
+GCF_000240185.1	Klebsiella pneumoniae HS11286	K. pneumoniae	gradient	3	Enterobacteriaceae
+GCF_905331265.2	Enterobacter cloacae	E. cloacae	gradient	3	Enterobacteriaceae
+GCF_023195735.1	Kluyvera ascorbata SK	K. ascorbata	gradient	3	Enterobacteriaceae
+GCF_003516125.1	Cronobacter sakazakii CS-931	C. sakazakii	gradient	3	Enterobacteriaceae
+GCF_030291735.1	Serratia marcescens ELP1.10	S. marcescens	gradient	4	Yersiniaceae
+GCF_000253175.1	Yersinia enterocolitica palearctica Y11	Y. enterocolitica	gradient	4	Yersiniaceae
+GCF_000740965.1	Pectobacterium atrosepticum 21A	P. atrosepticum	gradient	4	Pectobacteriaceae
+GCF_000009725.1	Synechocystis sp. PCC 6803	Synechocystis	distant	5	Cyanobacteria

@@ -1,11 +1,12 @@
 #!/usr/bin/env Rscript
 # Figures from the pipeline results (docs/figures_plan.md).
 #
-# Usage: Rscript report/figures.R <results dir> [<output dir>] [<RegulonDB TUSet.gff3>] [<genome FASTA>]
+# Usage: Rscript report/figures.R <results dir> [<output dir>] [<RegulonDB TUSet.gff3>] [<genome FASTA>] [<panel>]
 #   output dir: <results dir>/figures by default
 #   TUSet.gff3: RegulonDB transcription units, for B3 (first genes of operons);
 #   B3 is skipped without it. A tu_source.txt next to it (date, md5) goes in the caption.
 #   genome FASTA: the reference of the run, for B8 (sequence of each PreStart region).
+#   panel: the genomes of step 19 (assets/conservation_panel.tsv by default), for C7.
 #
 # Writes each figure as PDF and PNG, with a caption in <id>.caption.txt.
 #   A1  footprint length density, 30S and 70S, one line per genotype (NAR Fig. 3C, D)
@@ -26,6 +27,9 @@
 #   C5  accessibility of the wild-type sites against matched background (step 17)
 #   C6  anti-SD pairing against the energy to open the paired bases (steps 16-17)
 #   C5 and C6 are drawn only when the results have 10_access/ (step 17).
+#   C7  conservation of SD-like motif positions in related genomes, per genome (step 19)
+#   C8  excess conservation per motif: uSD against the other SD-like motifs (step 19)
+#   C7 and C8 are drawn only when the results have 12_conservation/.
 #
 # Needs R >= 4.1 with ggplot2, data.table and scales; ragg and systemfonts
 # for the PNG files with the report fonts (report/fonts), if installed.
@@ -37,7 +41,7 @@ suppressPackageStartupMessages({
 })
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>] [<genome FASTA>]")
+if (length(args) < 1) stop("Usage: Rscript report/figures.R <results dir> [<output dir>] [<TUSet.gff3>] [<genome FASTA>] [<panel>]")
 results <- normalizePath(args[1], mustWork = TRUE)
 outdir  <- if (length(args) >= 2) args[2] else file.path(results, "figures")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
@@ -1007,4 +1011,138 @@ if (!file.exists(access_file)) {
         " (p = ", signif(pmw("PreStart", "uRBS_fdr", "dG_total"), 2), "). ", off, " of the windows drawn fall ",
         "outside the axes. One library per fraction (n = 1).")
     save_figure(c6, "C6_pairing_opening_WT", 180, 90, c6_caption)
+}
+
+# ---- C7, C8: conservation of the uSD position in related bacteria (step 19), wild type ----
+# Groups of step 19: uSD (SD-like motif inside a FarUTR uRBS), uSD_fdr (of a
+# uRBS_fdr), other_same (other SD-like motifs of the FarUTR of the same genes),
+# other_all (FarUTR SD-like motifs of every tested gene outside the uRBS) and
+# the canonical SD (-19 to -3), the positive control. A motif is conserved in a
+# genome when the ortholog has an SD-like motif of the same class or stronger
+# ending within 10 nt of the same distance to the start codon.
+cons_file  <- file.path(results, "12_conservation", "conservation_summary.tsv")
+panel_file <- if (length(args) >= 5) args[5] else file.path(script_dir, "..", "assets", "conservation_panel.tsv")
+if (!file.exists(cons_file) || !file.exists(panel_file)) {
+    message("C7, C8 skipped: no 12_conservation/conservation_summary.tsv (step 19) or no panel")
+} else {
+    cons  <- fread(cons_file, sep = "\t", colClasses = list(character = c("threshold", "value")))[genotype == "WT"]
+    panel <- fread(panel_file, sep = "\t")[role != "query"]
+    setorder(panel, rank, accession)
+    t_cons <- "4"   # mild and strong motifs (score >= 4)
+    cgroup_levels <- c("canonical", "uSD", "uSD_fdr", "other_same", "other_all")
+    cgroup_labels <- c(canonical = "Canonical SD (control)", uSD = "uSD", uSD_fdr = "uSD_fdr",
+                       other_same = "Other motifs,\nsame 5'UTRs", other_all = "Other motifs,\nall genes")
+    cgroup_colour <- c(canonical = "#4a5a22", uSD = "#e09068", uSD_fdr = "#b8804a",
+                       other_same = "#7a7f86", other_all = "#b9c0ae")
+    cgroup_line   <- c(canonical = "solid", uSD = "solid", uSD_fdr = "solid",
+                       other_same = "dashed", other_all = "dotdash")
+    cval <- function(g, s, m) as.numeric(cons[threshold == t_cons & group == g & species == s & metric == m, value])
+
+    # ---- C7: observed / expected per genome, ordered by distance to E. coli ----
+    # Species names in italics; a capitalised word after the genus (serovar) stays upright.
+    sp_math <- vapply(strsplit(panel$short, " "), function(w) {
+        parts <- ifelse(seq_along(w) > 1 & grepl("^[A-Z]", w), sprintf('"%s"', w), sprintf('italic("%s")', w))
+        paste(parts, collapse = "~")
+    }, character(1))
+    names(sp_math) <- panel$accession
+    # one strip per rank: the genera if one or two, else the families
+    rank_label <- panel[, .(label = {
+        genera <- unique(sub(" .*", "", species))
+        if (all(role == "distant")) "Distant"
+        else if (length(genera) <= 2) paste(genera, collapse = ", ") else paste(unique(clade), collapse = ", ")
+    }), by = rank]
+    rank_label[, label := vapply(label, function(x) paste(strwrap(x, 18), collapse = "\n"), character(1))]
+    c7_groups <- c("canonical", "uSD", "other_same", "other_all")
+    oe <- cons[threshold == t_cons & group %in% c7_groups & metric %in% c("obs_exp", "with_ortholog") &
+               species %in% panel$accession]
+    oe <- dcast(oe, group + species ~ metric, value.var = "value")
+    oe[, `:=`(obs_exp = as.numeric(obs_exp), with_ortholog = as.numeric(with_ortholog))]
+    oe <- merge(oe, panel[, .(species = accession, rank)], by = "species")
+    oe[, `:=`(group = factor(group, levels = c7_groups),
+              species = factor(species, levels = panel$accession),
+              rank = factor(rank, levels = rank_label$rank, labels = rank_label$label))]
+
+    c7 <- ggplot(oe[!is.na(obs_exp)], aes(species, obs_exp, colour = group, group = group)) +
+        geom_hline(yintercept = 1, colour = palette_fp[["muted"]], linewidth = 0.3, linetype = "22") +
+        geom_line(data = oe[!is.na(obs_exp), if (.N > 1) .SD, by = .(rank, group)],
+                  aes(linetype = group), linewidth = 0.5) +
+        geom_point(aes(size = with_ortholog), alpha = 0.9) +
+        facet_grid(~ rank, scales = "free_x", space = "free_x") +
+        scale_colour_manual(values = cgroup_colour, labels = cgroup_labels, name = NULL) +
+        scale_linetype_manual(values = cgroup_line, labels = cgroup_labels, name = NULL) +
+        scale_size_area(max_size = 3, name = "Motifs with\nan ortholog", breaks = c(10, 50, 300)) +
+        scale_x_discrete(labels = function(b) parse(text = sp_math[b])) +
+        scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
+        labs(x = NULL, y = "Conserved motifs, observed / expected by chance",
+             title = "Conservation of the SD-like motif position in related bacteria, wild type") +
+        guides(colour = guide_legend(order = 1), linetype = guide_legend(order = 1)) +
+        theme_fp() +
+        theme(axis.text.x = element_text(angle = 40, hjust = 1), panel.grid.major.x = element_blank(),
+              panel.spacing = unit(2, "mm"), legend.position = "right", strip.text = element_text(size = 7))
+
+    f2c <- function(x) sprintf("%.2f", x)
+    mw_c <- function(cmp) signif(cval(cmp, "gradient", "mann_whitney_p_excess"), 2)
+    nmot <- function(g) cval(g, "gradient", "motifs")
+    distant <- panel[role == "distant", short]
+    c7_caption <- paste0(
+        "C7. For each SD-like motif of the wild-type 5'UTRs (mild or strong: score >= 4 against AGGAGGU, as in ",
+        "B7), the orthologous gene of each related genome (DIAMOND reciprocal best hit) is checked for an SD-like ",
+        "motif at least as strong ending within 10 nt of the same distance to the start codon (FarUTR motifs: ",
+        "not past -20). Expected: the chance of finding one by position alone in that ortholog's 5' region. ",
+        "Points: observed / expected per genome (dashed line: chance); point size: motifs with an ortholog in ",
+        "that genome. Genomes ordered by distance to E. coli; ", paste(distant, collapse = ", "), " is a distant ",
+        "contrast outside the Enterobacterales. Pooled over the gradient: canonical SD ",
+        f2c(cval("canonical", "gradient", "obs_exp")), " (", nmot("canonical"), " motifs), uSD ",
+        f2c(cval("uSD", "gradient", "obs_exp")), " (", nmot("uSD"), "), other motifs of the same 5'UTRs ",
+        f2c(cval("other_same", "gradient", "obs_exp")), " (", nmot("other_same"), "), other FarUTR motifs of all ",
+        "tested genes ", f2c(cval("other_all", "gradient", "obs_exp")), " (", nmot("other_all"), "). ",
+        "The canonical SD stays near ", f2c(cval("canonical", "gradient", "obs_exp")), " across the gradient; ",
+        "the other FarUTR motifs fall with distance; the uSD lie above them at intermediate distance and with ",
+        "them in the outgroups, on ", nmot("uSD"), " motifs only (see C8 for the test). One library per ",
+        "fraction (n = 1); uSD_fdr and the weak motifs (score 3) are in 12_conservation/conservation_summary.tsv.")
+    save_figure(c7, "C7_conservation_species_WT", 180, 100, c7_caption)
+
+    # ---- C8: excess conservation per motif over the gradient ----
+    mot_file <- file.path(results, "12_conservation", "conservation_motifs.tsv")
+    if (file.exists(mot_file)) {
+        mot <- fread(mot_file, sep = "\t")[genotype == "WT" & threshold == as.integer(t_cons) &
+                                           role == "gradient" & ortholog == "yes"]
+        ex <- mot[group %in% cgroup_levels, .(excess = (sum(conserved) - sum(expected)) / .N, n = .N),
+                  by = .(group, locus_tag, motif, end)]
+        ex[, group := factor(group, levels = cgroup_levels)]
+        cmp <- data.table(group = c("canonical", "uSD", "uSD_fdr", "other_same"),
+                          key_cmp = c("canonical|other_all", "uSD|other_all", "uSD_fdr|other_all", "uSD|other_same"))
+        cmp[, p := vapply(key_cmp, mw_c, numeric(1))]
+        cmp[, label := paste0("vs ", fifelse(key_cmp == "uSD|other_same", "uSD", "all"), ": p = ", p)]
+        cmp[group == "other_same", label := paste0("uSD vs these: p = ", p)]
+        cmp[, group := factor(group, levels = cgroup_levels)]
+        ytop <- max(ex$excess)
+        c8 <- ggplot(ex, aes(group, excess)) +
+            geom_hline(yintercept = 0, colour = palette_fp[["muted"]], linewidth = 0.3, linetype = "22") +
+            geom_boxplot(aes(fill = group), outlier.shape = NA, width = 0.6, colour = palette_fp[["fg"]],
+                         linewidth = 0.3, alpha = 0.35) +
+            geom_jitter(aes(colour = group), width = 0.15, height = 0, size = 0.8, alpha = 0.7) +
+            geom_text(data = cmp, aes(group, ytop * 1.08, label = label), size = 2.4,
+                      colour = palette_fp[["fg"]], family = font_body) +
+            scale_fill_manual(values = cgroup_colour, guide = "none") +
+            scale_colour_manual(values = cgroup_colour, guide = "none") +
+            scale_x_discrete(labels = cgroup_labels) +
+            labs(x = NULL, y = "Excess conservation per motif\n(conserved - expected) / genomes with an ortholog",
+                 title = "Is the uSD position more conserved than other SD-like motifs?") +
+            theme_fp() +
+            theme(panel.grid.major.x = element_blank())
+        nmw <- ex[, .N, by = group][order(group)]
+        c8_caption <- paste0(
+            "C8. Excess conservation of each wild-type SD-like motif (score >= 4) over the ",
+            nrow(panel[role == "gradient"]), " genomes of the gradient (C7; ", paste(distant, collapse = ", "),
+            " left out): genomes where the motif is conserved minus those expected by chance, divided by the ",
+            "genomes with an ortholog. 0: no more than chance; points: one motif each. Motifs per group: ",
+            paste0(nmw$group, " ", nmw$N, collapse = ", "), ". p: two-sided Mann-Whitney against the other FarUTR ",
+            "motifs of all tested genes (\"all\"), or of uSD against the other motifs of the same 5'UTRs. The ",
+            "canonical SD is far more conserved than the FarUTR motifs (positive control); the uSD are not ",
+            "clearly more conserved than the other FarUTR motifs (uSD vs all p = ", mw_c("uSD|other_all"),
+            ", vs same 5'UTRs p = ", mw_c("uSD|other_same"), "). With ", nmot("uSD"), " uSD the test detects only ",
+            "a large difference. One library per fraction (n = 1).")
+        save_figure(c8, "C8_conservation_excess_WT", 160, 100, c8_caption)
+    }
 }

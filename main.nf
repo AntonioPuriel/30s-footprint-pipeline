@@ -22,6 +22,7 @@ include { USD_PAIRING                             } from './modules/usd'
 include { ACCESSIBILITY                           } from './modules/access'
 include { MOTIFS                                  } from './modules/motifs'
 include { SEED_SUMMARY                            } from './modules/seeds'
+include { ORTHOLOGS; CONSERVATION                 } from './modules/conservation'
 
 workflow {
 
@@ -41,6 +42,9 @@ workflow {
     def n_seeds = params.seeds.toString().isInteger() ? params.seeds.toString().toInteger() : 0
     if (n_seeds < 1) {
         error "--seeds must be a whole number, at least 1 (got '${params.seeds}')"
+    }
+    if (params.conservation_dir && params.conservation_upstream < params.utr_max + params.conservation_tol) {
+        error "--conservation_upstream (${params.conservation_upstream}) must be at least --utr_max + --conservation_tol (${params.utr_max + params.conservation_tol})"
     }
     if (params.umi) {
         error "--umi: UMI extraction and deduplication (step 10) are not written yet. Without UMIs, do not deduplicate by position alone"
@@ -180,6 +184,38 @@ workflow {
             with_seed.call('start_summary.tsv', ACCESSIBILITY.out.start_summary),
             with_seed.call('motif_summary.tsv', MOTIFS.out.summary),
             file("${projectDir}/bin/seed_summary.awk", checkIfExists: true))
+
+        // ---- Step 19: conservation of the uSD position in orthologous 5' regions ----
+        if (params.conservation_dir) {
+            def cdir  = file(params.conservation_dir, checkIfExists: true)
+            def panel = file(params.conservation_panel, checkIfExists: true)
+            def rows  = panel.readLines().drop(1).findAll { line -> line.trim() }.collect { line -> line.split('\t') }
+            def query = rows.findAll { row -> row[3] == 'query' }
+            if (query.size() != 1) {
+                error "${params.conservation_panel}: exactly one genome must have role 'query' (found ${query.size()})"
+            }
+            def genome_files = { acc ->
+                ['genomic.fna', 'genomic.gff', 'protein.faa'].collect { name -> file("${cdir}/${acc}/${name}", checkIfExists: true) }
+            }
+            def q = genome_files.call(query[0][0])
+            subjects = channel.fromList(rows.findAll { row -> row[3] != 'query' }.collect { row ->
+                def f = genome_files.call(row[0])
+                tuple(row[0], f[0], f[1], f[2])
+            })
+            ORTHOLOGS(subjects, channel.value(tuple(q[1], q[2])),
+                      file("${projectDir}/bin/ortholog_upstream.awk", checkIfExists: true))
+            orthologs = ORTHOLOGS.out.orthologs
+                .collectFile(name: 'orthologs.tsv', sort: { f -> f.name }, storeDir: "${params.outdir}/12_conservation")
+            ORTHOLOGS.out.metrics
+                .collectFile(name: 'ortholog_metrics.tsv', sort: { f -> f.name }, storeDir: "${params.outdir}/12_conservation",
+                             seed: "species\tmetric\tvalue\n")
+            CONSERVATION(fasta, ASSIGN_TSS.out.genes, tested_genes.first(), urbs_sites.first(), panel, orthologs,
+                         file("${projectDir}/bin/sd_conservation.awk", checkIfExists: true))
+        }
+        else {
+            log.warn "Step 19 (conservation) skipped: download the genomes of the panel (slurm/fetch_conservation.sh) and give --conservation_dir"
+        }
+
         CALL_URBS.out.metrics
             .collectFile(name: 'urbs_summary.tsv', storeDir: "${params.outdir}/reports",
                          sort: { f -> f.name }, seed: "genotype\tmetric\tvalue\n")

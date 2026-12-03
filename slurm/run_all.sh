@@ -126,6 +126,20 @@ if [ ! -s "$tss_gff" ]; then
 fi
 cat "$DATA/reference/tss_source.txt"
 
+# ---- Genomes of the step 19 panel (assets/conservation_panel.tsv), NCBI Datasets ----
+# Downloaded once (136 MB) and kept, with the date and md5 of every file in
+# data/conservation/source.tsv. Step 19 runs only if every genome is there and
+# the DIAMOND environment exists (sbatch slurm/create_env.sh diamond diamond=2.1.11).
+conservation_dir="$DATA/conservation"
+conservation_opt=()
+if [ ! -x "$HOME/envs/diamond/bin/diamond" ]; then
+    echo "WARNING: no DIAMOND environment in $HOME/envs/diamond: step 19 skipped" >&2
+elif bash "$REPO/slurm/fetch_conservation.sh" "$REPO/assets/conservation_panel.tsv" "$conservation_dir"; then
+    conservation_opt=(--conservation_dir "$conservation_dir")
+else
+    echo "WARNING: some genomes of the step 19 panel could not be downloaded: step 19 skipped" >&2
+fi
+
 # ---- Read inspection: adapter, read lengths and random bases at the ends ----
 # 50,000 reads per library. pipefail is off here: awk stops reading early.
 inspection="$DATA/read_inspection.txt"
@@ -188,6 +202,7 @@ nextflow run "$REPO" \
     --genome_fasta "$fasta" \
     --genome_gff "$gff" \
     --tss_gff "$tss_gff" \
+    "${conservation_opt[@]}" \
     --outdir "$BASE/results"
 
 # ---- Short report, to download with FileZilla ----
@@ -280,6 +295,26 @@ report="$BASE/results/run_all_report.txt"
         echo
         echo "== Motifs over the seeds (reports/motif_seed_summary.tsv): sets and controls with a significant motif in some seed"
         awk -F'	' 'NR == 1 || $5 > 0' "$BASE/results/reports/motif_seed_summary.tsv"
+        echo
+    fi
+    if [ -f "$BASE/results/12_conservation/conservation_summary.tsv" ]; then
+        echo "== Conservation of SD-like motif positions in the orthologs (12_conservation/)"
+        echo "   orthologs per genome (ortholog_metrics.tsv):"
+        awk -F'\t' '$2 == "orthologs" { printf "   %s %s", $1, $3; if (++n % 4 == 0) print "" } END { print "" }' \
+            "$BASE/results/12_conservation/ortholog_metrics.tsv"
+        echo "   pooled over the gradient: motifs, motif-genome pairs with an ortholog, conserved, expected, obs/exp"
+        printf 'genotype\tthreshold\tgroup\tmotifs\twith_ortholog\tconserved\texpected\tobs_exp\n'
+        awk -F'\t' 'NR > 1 && $4 == "gradient" && $3 !~ /\|/ { k = $1 "\t" $2 "\t" $3; if (!(k in seen)) { seen[k] = 1; order[++n] = k }; v[k, $5] = $6 }
+            END { for (i = 1; i <= n; i++) { k = order[i]
+                      print k, v[k, "motifs"], v[k, "with_ortholog"], v[k, "conserved"], v[k, "expected"], v[k, "obs_exp"] } }' \
+            OFS='\t' "$BASE/results/12_conservation/conservation_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
+        echo "   excess per motif, Mann-Whitney (group against reference):"
+        printf 'genotype\tthreshold\tcomparison\tn\tn_ref\tmedian\tmedian_ref\tp\n'
+        awk -F'\t' 'NR > 1 && $3 ~ /\|/ { k = $1 "\t" $2 "\t" $3; if (!(k in seen)) { seen[k] = 1; order[++n] = k }; v[k, $5] = $6 }
+            END { for (i = 1; i <= n; i++) { k = order[i]
+                      print k, v[k, "n_excess"], v[k, "n_excess_reference"], v[k, "median_excess"],
+                            v[k, "median_excess_reference"], v[k, "mann_whitney_p_excess"] } }' \
+            OFS='\t' "$BASE/results/12_conservation/conservation_summary.tsv" | sort -t$'\t' -k1,1 -k2,2 -k3,3
         echo
     fi
     echo "== Disk"

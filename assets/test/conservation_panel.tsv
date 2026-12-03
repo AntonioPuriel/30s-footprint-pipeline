@@ -1,0 +1,3 @@
+accession	species	short	role	rank	clade
+TEST_QUERY	Test query	query	query	0	test
+TEST_SUBJECT	Test subject	subject	gradient	1	test

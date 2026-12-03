@@ -51,5 +51,9 @@ jobs:
           test -f results/reports/start_windows_summary.tsv
           test -f results/seeds/seed_2/usd_summary.tsv
           test -f results/seeds/seed_2/motif_summary.tsv
+          test -f results/12_conservation/conservation_summary.tsv
+          test -f results/12_conservation/conservation_motifs.tsv
+          test -f results/12_conservation/orthologs.tsv
+          test -f results/12_conservation/ortholog_metrics.tsv
       - name: Launcher script parses
         run: bash -n slurm/run_all.sh
