@@ -6,7 +6,7 @@ Nextflow DSL2 pipeline for bacterial translation complex profiling: from raw rea
 
 > **Status (03/12/2026): version 1.0.0.** Steps 7–20 and the final report are written, tested by stub runs in CI and run end to end on Pyrene with the 6 samples (steps 16–18 over 10 seeds, run 688932). The values below are from those runs. Per-site and per-genotype results are exploratory: there is one library per genotype, without biological replicates.
 
-**Report of the Pyrene run (v1.0.0, 6 samples, 10 seeds):** [open in the browser](https://antoniopuriel.github.io/30s-footprint-pipeline/report/) ([français](https://antoniopuriel.github.io/30s-footprint-pipeline/report/?lang=fr)). It is the HTML that `report/report.py` writes, copied to `docs/report/index.html`.
+**Report of the Pyrene run (run 688932, 6 samples, 10 seeds; the code released as v1.0.0, run before the version number was set, so the report reads 0.1.0dev):** [open in the browser](https://antoniopuriel.github.io/30s-footprint-pipeline/report/) ([français](https://antoniopuriel.github.io/30s-footprint-pipeline/report/?lang=fr)). It is the HTML that `report/report.py` writes, copied to `docs/report/index.html`.
 
 ## Workflow
 
