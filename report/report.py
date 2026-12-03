@@ -23,6 +23,7 @@ from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xlsx_writer import Workbook  # noqa: E402
+import concepts  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -114,6 +115,9 @@ def metrics(R, figdir):
     M["motif_seeds"] = {(r["genotype"], r["set"], r["control"]): r for r in ms}
     cand = R.table("13_candidates", "candidates.tsv") or []
     M["cand"] = cand
+    M["urbs_sites"] = R.table("08_urbs", "urbs_sites.tsv") or []
+    M["usd_sites"] = {r["id"]: r for r in (R.table("09_usd", "usd_sites.tsv") or []) if r.get("genotype") == "WT"}
+    M["c4_matches"] = read_tsv(os.path.join(figdir, "C4_30Sseq_uRBS_matches.tsv")) or []
     return M
 
 
@@ -501,6 +505,249 @@ def robustness_rows(M):
     return "".join(rows)
 
 
+READING = {
+    "solid": t("solid", "solide"),
+    "fragile": t("fragile", "fragile"),
+    "control": t("control", "contrôle"),
+    "no": t("not supported", "non conforté"),
+    "nopower": t("no power", "sans puissance"),
+}
+
+
+def sturdiness_rows(M):
+    """One row per result: effect, n, p, draws, composition control and a reading.
+
+    The reading follows fixed rules (see the intro of the section): solid when it
+    holds in every draw and its p is far from 0.05; fragile when p is near 0.05,
+    n is about 10, or it holds in only some draws; control when the result is
+    expected and shows that the method works."""
+    S = M["seeds"]
+
+    def v(src, key, metric, col="seed_1"):
+        r = S.get((src, key, metric))
+        return num(r[col]) if r else None
+
+    def draws(src, key, metric):
+        r = S.get((src, key, metric))
+        if not r:
+            return "NA"
+        lo, hi = num(r["min"]), num(r["max"])
+        if lo is not None and lo == hi:
+            return t("same in all draws", "identique à chaque tirage")
+        return "%s / %s" % (r.get("seeds_p_le_0.05", "NA"), r["seeds"])
+
+    def pp(src, key, metric):
+        a, m = v(src, key, metric), v(src, key, metric, "median")
+        if a is None:
+            return "NA"
+        close = m is None or abs(a - m) <= 0.15 * max(abs(a), abs(m), 1e-300)
+        return fmt_p(a) if close else "%s · %s" % (fmt_p(a), fmt_p(m))
+
+    f2 = lambda x: "NA" if x is None else ("%.2f" % x).replace("-", "−")
+    f1 = lambda x: "NA" if x is None else ("%.1f" % x).replace("-", "−")
+    U, A, ST = "usd_summary", "access_summary", "start_summary"
+    far, pre = "WT:FarUTR:uRBS_fdr", "WT:PreStart:uRBS_fdr"
+    st = "WT:between_genes:uRBS_fdr_FarUTR:no_site"
+    c4 = M["c4"]
+    f, o = c4.get("uRBS_fdr", {}), c4.get("site", {})
+    C = M["cons"]
+    ms = M["motif_seeds"].get(("WT", "uRBS_fdr", "background_gc"), {})
+    rows = [
+        (t("The 30S-seq rule alone", "La règle de 30S-seq seule"),
+         t("uRBS of the rule against the position null (step 15)", "uRBS de la règle contre le nul de position (étape 15)"),
+         t("estimated FDR %.0f %%; %s of %s pass q ≤ 0.05" % (100 * (M.get("urbs_WT_rule_fdr_position") or 0), fmt_n(M.get("urbs_WT_urbs_fdr")), fmt_n(M.get("urbs_WT_urbs"))),
+           "FDR estimé %.0f %% ; %s sur %s passent q ≤ 0,05" % (100 * (M.get("urbs_WT_rule_fdr_position") or 0), fmt_n(M.get("urbs_WT_urbs_fdr")), fmt_n(M.get("urbs_WT_urbs")))),
+         t("%s genes" % fmt_n(M.get("urbs_WT_genes_tested")), "%s gènes" % fmt_n(M.get("urbs_WT_genes_tested"))),
+         "—", t("one run of 200 permutations", "une série de 200 permutations"), "—", "solid"),
+        (t("FarUTR uRBS pair with the anti-SD", "Les uRBS FarUTR s'apparient à l'anti-SD"),
+         t("median dG against background windows (step 16)", "dG médian contre les fenêtres de fond (étape 16)"),
+         "%s vs %s kcal/mol" % (f1(v(U, far, "median_dG")), f1(v(U, far, "median_dG_background"))),
+         "%s vs %s" % (fmt_n(v(U, far, "n")), fmt_n(v(U, far, "n_background"))),
+         pp(U, far, "mann_whitney_p_dG"), draws(U, far, "mann_whitney_p_dG"),
+         t("partly: dG_excess in %s (median p = %s)" % (draws(U, far, "mann_whitney_p_dG_excess"), fmt_p(v(U, far, "mann_whitney_p_dG_excess", "median"))),
+           "en partie : dG_excess dans %s (p médiane = %s)" % (draws(U, far, "mann_whitney_p_dG_excess"), fmt_p(v(U, far, "mann_whitney_p_dG_excess", "median")))),
+         "fragile"),
+        (t("PreStart uRBS pair with the anti-SD", "Les uRBS PreStart s'apparient à l'anti-SD"),
+         t("the canonical SD next to the start codon", "le SD canonique près du codon d'initiation"),
+         "%s vs %s kcal/mol" % (f1(v(U, pre, "median_dG")), f1(v(U, pre, "median_dG_background"))),
+         "%s vs %s" % (fmt_n(v(U, pre, "n")), fmt_n(v(U, pre, "n_background"))),
+         pp(U, pre, "mann_whitney_p_dG"), draws(U, pre, "mann_whitney_p_dG"),
+         t("mostly not: dG_excess in %s" % draws(U, pre, "mann_whitney_p_dG_excess"), "surtout non : dG_excess dans %s" % draws(U, pre, "mann_whitney_p_dG_excess")),
+         "control"),
+        (t("FarUTR uRBS are open side entrances", "Les uRBS FarUTR sont des entrées latérales ouvertes"),
+         t("accessibility against background (step 17)", "accessibilité contre le fond (étape 17)"),
+         t("acc %s vs %s: less open" % (f2(v(A, far, "median_acc")), f2(v(A, far, "median_acc_background"))),
+           "acc %s contre %s : moins ouverts" % (f2(v(A, far, "median_acc")), f2(v(A, far, "median_acc_background")))),
+         "%s vs %s" % (fmt_n(v(A, far, "n_acc")), fmt_n(v(A, far, "n_acc_background"))),
+         pp(A, far, "mann_whitney_p_acc"), draws(A, far, "mann_whitney_p_acc"),
+         t("no: dG_open_gc in %s (p = %s)" % (draws(A, far, "mann_whitney_p_dG_open_gc"), fmt_p(v(A, far, "mann_whitney_p_dG_open_gc"))),
+           "non : dG_open_gc dans %s (p = %s)" % (draws(A, far, "mann_whitney_p_dG_open_gc"), fmt_p(v(A, far, "mann_whitney_p_dG_open_gc")))),
+         "no"),
+        (t("PreStart uRBS open more easily than their G+C predicts", "Les uRBS PreStart s'ouvrent plus facilement que leur G+C ne le prédit"),
+         t("dG_open_gc against background (step 17)", "dG_open_gc contre le fond (étape 17)"),
+         "%s vs %s kcal/mol" % (f2(v(A, pre, "median_dG_open_gc")), f2(v(A, pre, "median_dG_open_gc_background"))),
+         "%s vs %s" % (fmt_n(v(A, pre, "n_dG_open_gc")), fmt_n(v(A, pre, "n_dG_open_gc_background"))),
+         pp(A, pre, "mann_whitney_p_dG_open_gc"), draws(A, pre, "mann_whitney_p_dG_open_gc"),
+         t("yes: the measure is corrected for G+C", "oui : la mesure est corrigée du G+C"), "fragile"),
+        (t("The main door of uRBS genes is jammed", "La porte principale des gènes à uRBS est coincée"),
+         t("start region dG_open_gc, genes with a FarUTR uRBS_fdr against genes without sites (step 17b)",
+           "dG_open_gc de la région d'initiation, gènes avec un uRBS_fdr FarUTR contre gènes sans site (étape 17b)"),
+         "%s vs %s kcal/mol" % (f2(v(ST, st, "median_dG_open_gc_start")), f2(v(ST, st, "median_dG_open_gc_start_reference"))),
+         "%s vs %s" % (fmt_n(v(ST, st, "n_dG_open_gc_start")), fmt_n(v(ST, st, "n_dG_open_gc_start_reference"))),
+         pp(ST, st, "mann_whitney_p_dG_open_gc_start"), draws(ST, st, "mann_whitney_p_dG_open_gc_start"),
+         t("yes: the measure is corrected for G+C", "oui : la mesure est corrigée du G+C"), "fragile"),
+        (t("Found again by 30S-seq", "Retrouvés par 30S-seq"),
+         t("WT FarUTR sites on a 30S-seq uRBS, uRBS_fdr against other sites (C4)", "sites FarUTR du WT sur un uRBS de 30S-seq, uRBS_fdr contre les autres sites (C4)"),
+         "%s/%s vs %s/%s" % (f.get("on_30Sseq_uRBS", "NA"), f.get("sites", "NA"), o.get("on_30Sseq_uRBS", "NA"), o.get("sites", "NA")),
+         "%s vs %s" % (f.get("sites", "NA"), o.get("sites", "NA")),
+         fmt_p(num(f.get("fisher_p_vs_other_sites"))), t("no random draw", "pas de tirage"), "—", "fragile"),
+        (t("The mutants lose uRBS", "Les mutants perdent des uRBS"),
+         t("uRBS_fdr of the wild type drawn down to each mutant's depth (step 15b)", "uRBS_fdr du sauvage réduit à la profondeur de chaque mutant (étape 15b)"),
+         "ΔrbfA: %s (%s–%s) vs %s · ΔksgA: %s (%s–%s) vs %s" % (
+             fmt_n(M.get("rare_rbfA")), *(fmt_n(x) for x in (M.get("rare_range_rbfA") or (None, None))), fmt_n(M.get("urbs_rbfA_urbs_fdr")),
+             fmt_n(M.get("rare_ksgA")), *(fmt_n(x) for x in (M.get("rare_range_ksgA") or (None, None))), fmt_n(M.get("urbs_ksgA_urbs_fdr"))),
+         t("1 library each", "1 banque chacun"),
+         "—", t("every draw above the mutant", "chaque tirage au-dessus du mutant"), "—", "solid"),
+        (t("An SD-like motif in the FarUTR uRBS (de novo)", "Un motif de type SD dans les uRBS FarUTR (de novo)"),
+         t("STREME against G+C-matched background (step 18)", "STREME contre un fond apparié en G+C (étape 18)"),
+         t("SD-like motif in %s of %s draws (any significant motif: %s)" % (ms.get("seeds_sd_like", "NA"), ms.get("seeds", "NA"), ms.get("seeds_significant", "NA")),
+           "motif de type SD dans %s tirages sur %s (un motif significatif : %s)" % (ms.get("seeds_sd_like", "NA"), ms.get("seeds", "NA"), ms.get("seeds_significant", "NA"))),
+         fmt_n(v(U, far, "n")), "—", t("see effect", "voir l'effet"),
+         t("matched for G+C", "apparié en G+C"), "no"),
+        (t("The uSD keeps its position more than other motifs", "L'uSD garde sa position plus que les autres motifs"),
+         t("observed / expected conservation in 11 Enterobacterales (step 19)", "conservation observée / attendue dans 11 Enterobacterales (étape 19)"),
+         "%.1f× vs %.1f×" % (C.get(("WT", "4", "uSD", "gradient", "obs_exp")) or 0, C.get(("WT", "4", "other_all", "gradient", "obs_exp")) or 0),
+         "%s vs %s" % (fmt_n(C.get(("WT", "4", "uSD", "gradient", "motifs"))), fmt_n(C.get(("WT", "4", "other_all", "gradient", "motifs")))),
+         fmt_p(C.get(("WT", "4", "uSD|other_all", "gradient", "mann_whitney_p_excess"))), t("no random draw", "pas de tirage"), "—", "nopower"),
+    ]
+    return "".join(
+        '<tr><td><b>%s</b><span class="sub">%s</span></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
+        '<td><span class="reading %s">%s</span></td></tr>' % (res, cmp_, eff, n_, p_, dr, gc, rd, READING[rd])
+        for res, cmp_, eff, n_, p_, dr, gc, rd in rows)
+
+
+def _site_map(utr, sites, cand, ref):
+    """5′ region of one gene: other sites (grey), the candidate (olive), 30S-seq uRBS (rust)."""
+    lo = -max([utr or 0, -cand[0]] + [-s for s, _ in sites + ref])
+    hi = 30
+    W, x0 = 300, 6
+    X = lambda p: x0 + (p - lo) * W / (hi - lo)
+    b = ['<line x1="%.1f" y1="26" x2="%.1f" y2="26" class="rna" stroke-width="2.5"/>' % (X(lo), X(hi)),
+         '<rect x="%.1f" y="20" width="%.1f" height="12" rx="2" class="aug"/>' % (X(0), max(X(3) - X(0), 3))]
+    for s, e in sites:
+        b.append('<rect x="%.1f" y="30" width="%.1f" height="7" rx="1.5" class="oth"/>' % (X(s), max(X(e) - X(s), 2)))
+    for s, e in ref:
+        b.append('<rect x="%.1f" y="9" width="%.1f" height="7" rx="1.5" class="ref"/>' % (X(s), max(X(e) - X(s), 2)))
+    b.append('<rect x="%.1f" y="28" width="%.1f" height="10" rx="2" class="cand"/>' % (X(cand[0]), max(X(cand[1]) - X(cand[0]), 2)))
+    b.append('<text x="%.1f" y="52" class="mut" font-size="10">%d</text>' % (X(lo), lo))
+    b.append('<text x="%.1f" y="52" class="mut" font-size="10" text-anchor="middle">0</text>' % X(0))
+    return '<svg class="cx smap" viewBox="0 0 312 56" %s>%s</svg>' % (concepts.FONT, "".join(b))
+
+
+def top_cards(M):
+    """Cards for the wild-type FarUTR uRBS_fdr: the main candidates."""
+    top = [r for r in M["cand"] if r.get("genotype") == "WT" and r.get("region") == "FarUTR" and r.get("uRBS_fdr") == "yes"][:10]
+    if not top:
+        return ""
+    sites, utrs = {}, {}
+    for r in M["urbs_sites"]:
+        if r.get("genotype") == "WT":
+            sites.setdefault(r["locus_tag"], []).append((int(r["site_start"]), int(r["site_end"])))
+            utrs[r["locus_tag"]] = num(r.get("utr_length"))
+    ref, onref = {}, set()
+    for r in M["c4_matches"]:
+        if num(r.get("s5")) is not None:
+            ref.setdefault(r["gene"], []).append((int(num(r["s5"])), int(num(r["s3"]))))
+            if r.get("fate") == "uRBS_fdr":
+                onref.add(r["gene"])
+    out = []
+    sg = lambda x: ("%+.2f" % num(x)).replace("-", "−") if num(x) is not None else "NA"
+    for r in top:
+        lt, gene = r["locus_tag"], r["gene"]
+        s, e = int(r["site_start"]), int(r["site_end"])
+        others = [x for x in sites.get(lt, []) if x != (s, e)]
+        utr = int(utrs.get(lt) or -s)
+        smap = _site_map(utr, others, (s, e), ref.get(gene, []))
+        u = M["usd_sites"].get("WT_%s_%d" % (lt, s))
+        seq = ""
+        if u and u.get("sequence"):
+            sq = u["sequence"]
+            a, b_ = num(u.get("pair_start")), num(u.get("pair_end"))
+            if a is not None and b_ is not None:
+                i, j = int(a) - s, int(b_) - s + 1
+                seq = "%s<mark>%s</mark>%s" % (sq[:max(i, 0)], sq[max(i, 0):j], sq[j:])
+            else:
+                seq = sq
+            seq = '<p class="seq"><span class="mut">5′</span> %s <span class="mut">3′</span></p>' % seq
+        badge = ('<span class="badge ok">%s</span>' % t("also a 30S-seq uRBS", "aussi un uRBS de 30S-seq")) if gene in onref else \
+                ('<span class="badge">%s</span>' % t("not a 30S-seq uRBS", "pas un uRBS de 30S-seq"))
+        sd = r.get("sd_motif") or "-"
+        cls_fr = {"strong": "fort", "mild": "moyen", "weak": "faible"}.get(r.get("sd_class", ""), r.get("sd_class", ""))
+        sd_txt = t("none", "aucun") if sd == "-" else "<code>%s</code> (%s)" % (sd, t(r.get("sd_class", ""), cls_fr))
+        cons = ("%s / %s" % (r.get("usd_conserved"), r.get("usd_genomes"))) if r.get("usd_genomes") not in (None, "", "NA") else "NA"
+        kv = [
+            (t("Site · 5′ UTR", "Site · 5′ UTR"), "%d … %d · %d nt" % (s, e, utr)),
+            (t("30S reads · 30S/70S", "Lectures 30S · 30S/70S"), "%s · %s" % (fmt_n(num(r["reads_30S"])), r["ratio_30S_70S"])),
+            (t("site / Start · q", "site / Start · q"), "%s · %s" % (r["ratio_site_start"], fmt_p(num(r["q_position"])))),
+            (t("SD-like motif", "Motif SD"), sd_txt),
+            (t("dG · dG_excess", "dG · dG_excess"), "%s · %s" % (sg(r["dG"]), sg(r["dG_excess"]))),
+            (t("acc · start region", "acc · région d'initiation"), "%.2f · %s" % (num(r["acc"]) or 0, sg(r["start_dG_open_gc"]))),
+            (t("uSD kept (genomes)", "uSD gardé (génomes)"), cons),
+            (t("in ΔksgA · ΔrbfA", "chez ΔksgA · ΔrbfA"), "%s · %s" % (sg(r["ksgA_log2_site_window"]), sg(r["rbfA_log2_site_window"]))),
+        ]
+        bars = "".join('<div class="pc"><span>%s</span><span class="pbar" style="width:%dpx"></span><b>%s</b></div>'
+                       % (lab, round(60 * (num(r[k]) or 0)), "%.2f" % num(r[k]) if num(r[k]) is not None else "NA")
+                       for lab, k in ((t("strength", "force"), "pct_strength"), (t("anti-SD", "anti-SD"), "pct_usd"),
+                                      (t("access", "accès"), "pct_access"), (t("conservation", "conservation"), "pct_conservation"),
+                                      (t("score", "score"), "score")))
+        out.append('<article class="ccard"><header><span class="rk">%s</span><h3><i>%s</i></h3><span class="lt">%s</span>%s</header>'
+                   '%s%s<dl>%s</dl><div class="pcs">%s</div></article>'
+                   % (r["rank"], html.escape(gene), lt, badge, smap, seq,
+                      "".join("<dt>%s</dt><dd>%s</dd>" % kv_ for kv_ in kv), bars))
+    legend = ('<div class="smap-legend"><span class="k cand"></span>%s<span class="k oth"></span>%s'
+              '<span class="k ref"></span>%s<span class="k aug"></span>%s<mark>&nbsp;ACG&nbsp;</mark>%s</div>'
+              % (t("this uRBS", "cet uRBS"), t("other 30S sites of the gene", "autres sites 30S du gène"),
+                 t("30S-seq uRBS (Jagodnik et al. 2025)", "uRBS de 30S-seq (Jagodnik et al. 2025)"),
+                 t("start codon", "codon d'initiation"), t("bases paired with the anti-SD", "bases appariées à l'anti-SD")))
+    return ('<h3 class="serif">%s</h3><p class="intro">%s</p>%s<div class="ccards">%s</div>'
+            % (t("The ten wild-type FarUTR uRBS that pass the FDR", "Les dix uRBS FarUTR du type sauvage qui passent le FDR"),
+               t("The main candidates, in the order of step 20. Positions from the first base of the start codon. dG and dG_excess: anti-SD pairing (step 16, kcal/mol); "
+                 "acc: how open the site is; start region: its dG_open_gc (step 17b, positive = harder to open than its G+C predicts); uSD kept: genomes where the motif keeps its position (step 19); "
+                 "in the mutants: log2 of site / rest of the start window, mutant over wild type (step 15b). The full table follows.",
+                 "Les principaux candidats, dans l'ordre de l'étape 20. Positions depuis la première base du codon d'initiation. dG et dG_excess : appariement à l'anti-SD (étape 16, kcal/mol) ; "
+                 "acc : à quel point le site est ouvert ; région d'initiation : son dG_open_gc (étape 17b, positif = plus difficile à ouvrir que son G+C ne le prédit) ; uSD gardé : génomes où le motif garde sa position (étape 19) ; "
+                 "chez les mutants : log2 de site / reste de la fenêtre de départ, mutant sur sauvage (étape 15b). Le tableau complet suit."),
+               legend, "".join(out)))
+
+
+def concept_html(M, sid):
+    T = t
+    if sid == "where":
+        return '<div class="concepts">%s%s</div>' % (
+            concepts.figure("footprints", concepts.footprints(), "What a read is", "Ce qu'est une lecture",
+                            "A ribosome protects the stretch of mRNA it covers from the nuclease; that piece is the read. 30S footprints are short, 70S ones longer (A1).",
+                            "Un ribosome protège de la nucléase le bout d'ARNm qu'il couvre ; ce morceau est la lecture. Les empreintes 30S sont courtes, les 70S plus longues (A1).", T),
+            concepts.figure("regions", concepts.regions(), "Regions of a 5′ UTR", "Régions d'une 5′ UTR",
+                            "Each read goes to a region by its ends, as in 30S-seq. The 5′ region tested starts at the confirmed TSS.",
+                            "Chaque lecture va dans une région selon ses extrémités, comme dans 30S-seq. La région 5′ testée part du TSS confirmé.", T))
+    if sid == "urbs":
+        lo, hi = M.get("rare_range_ksgA") or (None, None)
+        return '<div class="concepts">%s%s</div>' % (
+            concepts.figure("calling", concepts.calling(), "How a uRBS is called", "Comment un uRBS est appelé",
+                            "The 30S-seq rule, then each site against the same reads shuffled within its own gene (step 15).",
+                            "La règle de 30S-seq, puis chaque site contre les mêmes lectures mélangées dans son propre gène (étape 15).", T),
+            concepts.figure("depth", concepts.rarefaction(M.get("rare_rbfA"), M.get("rare_range_rbfA"), M.get("urbs_rbfA_urbs_fdr")),
+                            "Comparing at equal depth", "Comparer à profondeur égale",
+                            "Values of this run. At ΔksgA depth the wild type gives %s (%s–%s) uRBS_fdr against %s in ΔksgA." % (fmt_n(M.get("rare_ksgA")), fmt_n(lo), fmt_n(hi), fmt_n(M.get("urbs_ksgA_urbs_fdr"))),
+                            "Valeurs de cette analyse. À la profondeur de ΔksgA, le type sauvage donne %s (%s–%s) uRBS_fdr contre %s chez ΔksgA." % (fmt_n(M.get("rare_ksgA")), fmt_n(lo), fmt_n(hi), fmt_n(M.get("urbs_ksgA_urbs_fdr"))), T))
+    if sid == "usd":
+        return '<div class="concepts">%s</div>' % concepts.figure(
+            "pairing", concepts.pairing(), "Anti-SD pairing and its control", "L'appariement anti-SD et son contrôle",
+            "Step 16: each site against the 3′ end of the 16S rRNA, and against shuffled copies of itself.",
+            "Étape 16 : chaque site contre l'extrémité 3′ de l'ARNr 16S, et contre des copies mélangées de lui-même.", T)
+    return ""
+
+
 def versions_rows(R):
     rows = read_tsv(R.path("pipeline_info", "software_versions.tsv"), header=False) or []
     tools = {}
@@ -544,9 +791,19 @@ code{font-size:.85em;background:var(--accent-soft);padding:.05em .35em;border-ra
 header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
 .bar{max-width:1180px;margin:0 auto;padding:.6rem 1.25rem;display:flex;gap:1rem;align-items:center}
 .brand{font-family:Literata,serif;font-weight:500;white-space:nowrap}
-nav.toc{display:flex;gap:.9rem;overflow-x:auto;flex:1;font-size:.85rem;scrollbar-width:none}
-nav.toc a{color:var(--muted);text-decoration:none;white-space:nowrap}
-nav.toc a:hover{color:var(--fg)}
+nav.toc{display:flex;gap:.9rem;flex:1;font-size:.85rem;align-items:center}
+nav.toc a,.menu summary{color:var(--muted);text-decoration:none;white-space:nowrap}
+nav.toc a:hover,.menu summary:hover,nav.toc a.active,.menu.active>summary{color:var(--fg)}
+nav.toc a.active,.menu.active>summary{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:.3em;text-decoration-thickness:2px}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer}
+.menu summary::-webkit-details-marker{display:none}
+.menu.figs summary::after{content:" ▾";font-size:.75em}
+.menu-list{position:absolute;top:1.9rem;left:-.6rem;z-index:30;display:flex;flex-direction:column;min-width:17rem;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:.35rem;box-shadow:0 10px 30px #0000002a}
+.menu-list a{color:var(--fg);text-decoration:none;padding:.4rem .7rem;border-radius:8px;font-size:.88rem;white-space:nowrap}
+.menu-list a:hover,.menu-list a.active{background:var(--accent-soft)}
+.menu-all{display:none;flex:1;font-size:.9rem}
+.menu-all .menu-list{left:0}
 .lang,.theme{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .lang button,.theme button{border:0;background:transparent;color:var(--muted);font:600 .8rem "IBM Plex Sans",sans-serif;padding:.3rem .75rem;cursor:pointer}
 .lang button[aria-pressed=true],.theme button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
@@ -629,7 +886,39 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:.82rem;padd
 .zoom{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:50;padding:2rem;cursor:zoom-out}
 .zoom.on{display:flex}
 .zoom img{max-width:100%;max-height:100%;background:#fff;border-radius:8px}
-@media (max-width:760px){.step .body{grid-template-columns:1fr;padding-left:1rem}.slide .fig-frame{height:auto}nav.toc{display:none}}
+.sturdy td{vertical-align:top}
+.sturdy td:first-child{min-width:15rem}
+.sturdy .sub{display:block;color:var(--muted);font-size:.78rem;margin-top:.15rem}
+.reading{font-weight:600;border-radius:999px;padding:.1rem .55rem;white-space:nowrap;font-size:.78rem}
+.reading.solid{background:var(--accent-soft);color:var(--accent)}.reading.fragile{background:var(--rust-soft);color:var(--rust)}
+.reading.control,.reading.no,.reading.nopower{background:var(--lab-soft);color:var(--lab)}
+.reading.control{border:1px dashed var(--lab)}
+details.more{margin-top:1.2rem}
+details.more>summary{cursor:pointer;color:var(--accent);font-weight:600;margin-bottom:.6rem}
+.ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:1rem;margin-bottom:2.2rem}
+.ccard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;display:flex;flex-direction:column;gap:.55rem}
+.ccard header{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}
+.ccard .rk{font-family:Literata,serif;color:var(--rust);font-size:1.05rem}
+.ccard h3{margin:0;font-size:1.25rem}
+.ccard .lt{color:var(--muted);font-size:.82rem}
+.badge{margin-left:auto;font-size:.7rem;font-weight:600;border-radius:999px;padding:.1rem .5rem;background:var(--lab-soft);color:var(--lab)}
+.badge.ok{background:var(--accent-soft);color:var(--accent)}
+.smap{width:100%;height:auto}
+.cx .oth{fill:var(--lab);opacity:.55}.cx .ref{fill:var(--rust)}.cx .cand{fill:var(--accent)}
+.seq{margin:0;font:.8rem/1.5 ui-monospace,Consolas,monospace;word-break:break-all;letter-spacing:.04em}
+mark{background:var(--rust-soft);color:var(--rust);font-weight:600;border-radius:3px;padding:0 .1em}
+.mut{color:var(--muted)}
+.ccard dl{display:grid;grid-template-columns:auto 1fr;gap:.15rem .8rem;margin:0;font-size:.84rem}
+.ccard dt{color:var(--muted)}
+.ccard dd{margin:0;font-variant-numeric:tabular-nums}
+.pcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.15rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line);padding-top:.5rem}
+.pc{display:flex;align-items:center;gap:.3rem}.pc span:first-child{min-width:5.2rem}.pc b{color:var(--fg);font-weight:600}
+.smap-legend{display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;font-size:.8rem;color:var(--muted);margin-bottom:.8rem}
+.smap-legend .k{display:inline-block;width:1.1rem;height:.55rem;border-radius:2px;margin-right:-.6rem;vertical-align:middle}
+.smap-legend .k.cand{background:var(--accent)}.smap-legend .k.oth{background:var(--lab);opacity:.55}.smap-legend .k.ref{background:var(--rust)}.smap-legend .k.aug{background:var(--accent);width:.5rem}
+@media (max-width:1100px){nav.toc{display:none}.menu-all{display:block}}
+@media (max-width:760px){.step .body{grid-template-columns:1fr;padding-left:1rem}.slide .fig-frame{height:auto}.theme span{display:none}}
+@media (max-width:560px){.brand{display:none}.bar{gap:.5rem;padding:.5rem .8rem}.lang button,.theme button{padding:.3rem .55rem}.ccards{grid-template-columns:1fr}}
 @media print{header.top,.car-nav{display:none}.slide{display:block;break-inside:avoid}}
 """
 
@@ -642,7 +931,20 @@ JS = r"""
     try{localStorage.setItem('fp-lang',l)}catch(e){}}
   var saved=null;try{saved=localStorage.getItem('fp-lang')}catch(e){}
   var lq=/[?&]lang=(en|fr)/.exec(location.search);if(lq)saved=lq[1];
+  if(!saved)saved=/^fr\b/i.test(navigator.language||'')?'fr':'en';
   setLang(saved==='fr'?'fr':'en');
+  // menus: close on a choice or a click elsewhere; underline the section in view
+  var menus=document.querySelectorAll('details.menu');
+  document.addEventListener('click',function(e){menus.forEach(function(m){
+    if(!m.contains(e.target)||e.target.closest('.menu-list a'))m.open=false})});
+  if('IntersectionObserver' in window){
+    var navl=document.querySelectorAll('header.top a[href^="#"]'),cur=null;
+    var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting)cur=en.target.id});
+      if(!cur)return;
+      navl.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+cur)});
+      menus.forEach(function(m){if(m.classList.contains('figs'))m.classList.toggle('active',!!m.querySelector('a[href="#'+cur+'"]'))})},
+      {rootMargin:'-45% 0px -50% 0px'});
+    document.querySelectorAll('main section[id]').forEach(function(s){io.observe(s)})}
   document.querySelectorAll('.lang button').forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});
   // light / dark: the saved choice, else ?theme=, else the system setting
   function setTheme(th){if(th==='dark')root.setAttribute('data-theme','dark');else root.removeAttribute('data-theme');
@@ -728,12 +1030,16 @@ def font_faces():
 def page(R, figdir, xlsx_path, sheets, M):
     info = run_info(R)
     run_date = (info.get("completed") or "")[:10] or date.today().isoformat()
-    toc = [("findings", t("Findings", "Résultats clés")), ("workflow", t("Workflow", "Workflow"))] + \
-          [(sid, title) for sid, title, _, _, _ in SECTIONS] + \
-          [("candidates", t("Candidates", "Candidats")), ("robustness", t("Robustness", "Robustesse")),
-           ("limits", t("Limits", "Limites")), ("methods", t("Methods", "Méthodes")),
-           ("supplementary", t("Supplementary", "Suppléments"))]
-    nav = "".join('<a href="#%s">%s</a>' % (a, b) for a, b in toc)
+    head = [("findings", t("Findings", "Résultats clés")), ("workflow", t("Workflow", "Workflow"))]
+    figs = [(sid, title) for sid, title, _, _, _ in SECTIONS]
+    tail = [("candidates", t("Candidates", "Candidats")), ("robustness", t("Robustness", "Robustesse")),
+            ("limits", t("Limits", "Limites")), ("methods", t("Methods", "Méthodes")),
+            ("supplementary", t("Supplementary", "Suppléments"))]
+    links = lambda xs: "".join('<a href="#%s">%s</a>' % (a, b) for a, b in xs)
+    nav = ('%s<details class="menu figs"><summary>%s</summary><div class="menu-list">%s</div></details>%s'
+           % (links(head), t("Figures", "Figures"), links(figs), links(tail)))
+    nav_all = ('<details class="menu menu-all"><summary>☰ %s</summary><div class="menu-list">%s</div></details>'
+               % (t("Contents", "Sommaire"), links(head + figs + tail)))
 
     cards = "".join('<article class="card"><span class="verdict %s">%s</span><h3>%s</h3><p>%s</p>'
                     '<a class="fig-link" href="#fig-%s">%s %s →</a></article>'
@@ -750,7 +1056,7 @@ def page(R, figdir, xlsx_path, sheets, M):
 
     sec_html = []
     for i, (sid, title, intro, car, mains) in enumerate(SECTIONS, start=3):
-        body = carousel_html(figdir, car) + "".join(figure_html(figdir, f, True) for f in mains)
+        body = concept_html(M, sid) + carousel_html(figdir, car) + "".join(figure_html(figdir, f, True) for f in mains)
         if sid == "usd":
             body += motif_table(R)
         if not body.strip():
@@ -773,7 +1079,7 @@ def page(R, figdir, xlsx_path, sheets, M):
 <title>30S footprints · uRBS report</title>
 <style>%(fonts)s%(css)s</style></head>
 <body>
-<header class="top"><div class="bar"><span class="brand">30S footprints</span><nav class="toc">%(nav)s</nav>
+<header class="top"><div class="bar"><span class="brand">30S footprints</span><nav class="toc">%(nav)s</nav>%(nav_all)s
 <div class="lang" role="group" aria-label="Language"><button type="button" data-l="en">EN</button><button type="button" data-l="fr">FR</button></div>
 <div class="theme" role="group" aria-label="Theme"><button type="button" data-t="light">☀ <span class="en">Light</span><span class="fr">Clair</span></button><button type="button" data-t="dark">☾ <span class="en">Dark</span><span class="fr">Sombre</span></button></div></div></header>
 <main>
@@ -793,6 +1099,8 @@ def page(R, figdir, xlsx_path, sheets, M):
 %(sections)s
 
 <section id="candidates"><div class="section-head"><span class="num">%(n_cand)d</span><h2>%(c_title)s</h2></div>
+%(top)s
+<h3 class="serif">%(c_all)s</h3>
 <p class="intro">%(c_intro)s</p>
 <div class="tbl-tools"><input id="q" type="search" placeholder="Search a gene…">
 <select id="fg"><option value="">%(all_g)s</option></select><select id="fr"><option value="">%(all_r)s</option></select>
@@ -801,9 +1109,13 @@ def page(R, figdir, xlsx_path, sheets, M):
 <script type="application/json" id="cand-data">%(cand)s</script></section>
 
 <section id="robustness"><div class="section-head"><span class="num">%(n_rob)d</span><h2>%(r_title)s</h2></div>
+<p class="intro">%(r_intro2)s</p>
+<div class="tbl-wrap" style="max-height:none"><table class="simple sturdy"><thead><tr><th>%(h_result)s</th><th>%(h_effect)s</th><th>n</th><th>%(h_p)s</th><th>%(h_draws)s</th><th>%(h_gc)s</th><th>%(h_reading)s</th></tr></thead>
+<tbody>%(sturdy)s</tbody></table></div>
+<details class="more"><summary>%(r_more)s</summary>
 <p class="intro">%(r_intro)s</p>
 <div class="tbl-wrap"><table class="simple"><thead><tr><th>%(h_step)s</th><th>%(h_region)s</th><th>%(h_measure)s</th><th>%(h_seed1)s</th><th>%(h_median)s</th><th>%(h_range)s</th><th>%(h_seeds)s</th></tr></thead>
-<tbody>%(rob)s</tbody></table></div></section>
+<tbody>%(rob)s</tbody></table></div></details></section>
 
 <section id="limits"><div class="section-head"><span class="num">%(n_lim)d</span><h2>%(l_title)s</h2></div>
 <ul class="limits">%(limits)s</ul></section>
@@ -821,7 +1133,23 @@ def page(R, figdir, xlsx_path, sheets, M):
 <script>%(js)s</script>
 </body></html>
 """ % {
-        "fonts": font_faces(), "css": CSS, "nav": nav,
+        "fonts": font_faces(), "css": CSS + concepts.CSS, "nav": nav, "nav_all": nav_all,
+        "top": top_cards(M), "c_all": t("Every uRBS", "Tous les uRBS"),
+        "r_intro2": t("Each result of the analysis, wild type, with its effect, its numbers, its p-value (seed 1 · median over the draws when they differ), "
+                      "the draws where it holds and whether it survives the composition (G+C) control. Reading: <b>solid</b>, holds in every draw "
+                      "with p far from 0.05; <b>fragile</b>, p near 0.05, about 10 sites or only some draws; <b>control</b>, an expected result that "
+                      "shows the method works; <b>not supported</b>; <b>no power</b>, too few cases to tell. None of the p-values is corrected for the "
+                      "several dozen tests of the report, and with one library per genotype they describe these libraries. Confidence intervals "
+                      "(bootstrap over genes) are not computed yet.",
+                      "Chaque résultat de l'analyse, type sauvage, avec son effet, ses effectifs, sa valeur p (graine 1 · médiane des tirages quand elles "
+                      "diffèrent), les tirages où il tient et s'il résiste au contrôle de composition (G+C). Lecture : <b>solide</b>, tient à chaque tirage "
+                      "avec un p loin de 0,05 ; <b>fragile</b>, p proche de 0,05, une dizaine de sites ou seulement certains tirages ; <b>contrôle</b>, un "
+                      "résultat attendu qui montre que la méthode marche ; <b>non conforté</b> ; <b>sans puissance</b>, trop peu de cas pour trancher. "
+                      "Aucune valeur p n'est corrigée pour les dizaines de tests du rapport, et avec une banque par génotype elles décrivent ces banques. "
+                      "Les intervalles de confiance (bootstrap sur les gènes) ne sont pas encore calculés."),
+        "h_result": t("Result", "Résultat"), "h_effect": t("Effect", "Effet"), "h_p": "p", "h_draws": t("Draws p ≤ 0.05", "Tirages p ≤ 0,05"),
+        "h_gc": t("Beyond G+C?", "Au-delà du G+C ?"), "h_reading": t("Reading", "Lecture"), "sturdy": sturdiness_rows(M),
+        "r_more": t("Every measure over the 10 draws", "Chaque mesure sur les 10 tirages"),
         "kicker": t("30S ribosome footprints · <i>E. coli</i>", "Empreintes de ribosomes 30S · <i>E. coli</i>"),
         "h1": t("Upstream 30S binding sites: what these data support",
                 "Sites de fixation de la 30S en amont : ce que ces données confortent"),
@@ -843,7 +1171,7 @@ def page(R, figdir, xlsx_path, sheets, M):
                      "Chaque uRBS avec ses preuves. Cliquez sur une colonne pour trier, sur une ligne pour les détails. Rang : par génotype et région, d'abord les uRBS qui passent le FDR, puis le score (percentile moyen de force, appariement anti-SD, accessibilité et conservation). L'équipe décide quoi valider."),
         "all_g": "EN/FR".replace("EN/FR", "All genotypes · Tous"), "all_r": "All regions · Toutes",
         "only_fdr": t("FDR ≤ 5 % only", "FDR ≤ 5 % seulement"), "cand": cand_json,
-        "r_title": t("Robustness to the random draws", "Robustesse aux tirages"),
+        "r_title": t("How sturdy each result is", "La solidité de chaque résultat"),
         "r_intro": t("Wild-type uRBS_fdr against background in steps 16–17, over the 10 seeds: p-value of seed 1 (the tables), median and range, and the seeds with p ≤ 0.05. Green: 8 or more; rust: 3 to 7; grey: fewer.",
                      "uRBS_fdr du type sauvage contre le fond aux étapes 16–17, sur les 10 graines : p de la graine 1 (les tableaux), médiane et étendue, et les graines avec p ≤ 0,05. Vert : 8 ou plus ; rouille : 3 à 7 ; gris : moins."),
         "h_step": t("Step", "Étape"), "h_region": t("Region", "Région"), "h_measure": t("Measure", "Mesure"),
