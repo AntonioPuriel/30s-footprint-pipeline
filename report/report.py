@@ -410,7 +410,7 @@ SECTIONS = [
     ("validation", t("Validation with 30S-seq", "Validation avec 30S-seq"),
      t("An independent dataset with another protocol: do the uRBS called here coincide with theirs?",
        "Un jeu de données indépendant, avec un autre protocole : les uRBS appelés ici coïncident-ils avec les leurs ?"),
-     [], ["C4_overlap_30Sseq_WT", "C4b_30Sseq_recovery_WT"]),
+     ["C4_overlap_30Sseq_WT", "C4b_30Sseq_recovery_WT"], []),
     ("usd", t("Shine-Dalgarno-like motifs", "Motifs de type Shine-Dalgarno"),
      t("Do the uRBS carry an SD-like motif that pairs with the anti-SD of the 16S rRNA (steps 16 and 18)?",
        "Les uRBS portent-ils un motif de type SD qui s'apparie à l'anti-SD de l'ARNr 16S (étapes 16 et 18) ?"),
